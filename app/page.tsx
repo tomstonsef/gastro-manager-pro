@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Activity, ArrowUpRight, CalendarDays, ClipboardList, CookingPot, LayoutDashboard, MapPin, Package, Settings, ShieldCheck, Users, Wallet } from "lucide-react";
 
 const modules = [
@@ -25,7 +26,7 @@ export default function Home() {
     <section className="content">
       <header className="topbar"><div className="crumb">Radni prostor <span>/</span> Pregled</div><div className="top-actions"><span className="language">HR <span>⌄</span></span><div className="avatar small">TH</div></div></header>
       <div className="page">
-        <div className="welcome"><div><div className="eyebrow">PONEDJELJAK · GASTRO MANAGER PRO 2.0</div><h1>Dobro došli u kontrolni centar.</h1><p>Sve važno za vaše poslovanje, na jednom mjestu.</p></div><button className="primary" disabled>+ Dodaj lokaciju</button></div>
+        <div className="welcome"><div><div className="eyebrow">PONEDJELJAK · GASTRO MANAGER PRO 2.0</div><h1>Dobro došli u kontrolni centar.</h1><p>Sve važno za vaše poslovanje, na jednom mjestu.</p></div><Link className="primary setup-link" href="/setup">Postavi tvrtku <ArrowUpRight size={14}/></Link></div>
         <div className="stats">
           <div className="stat"><span>LOKACIJE</span><strong>—</strong><small><MapPin size={14}/> Čeka postavljanje tvrtke</small></div>
           <div className="stat"><span>ZAPOSLENICI</span><strong>—</strong><small><Users size={14}/> Čeka dodavanje osoblja</small></div>
