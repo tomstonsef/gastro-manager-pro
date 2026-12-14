@@ -34,7 +34,7 @@ export default function Home() {
         </div>
         <div className="section-heading"><div><h2>Moduli poslovanja</h2><p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p></div><span className="module-count">6 MODULA</span></div>
         <div className="modules">{modules.map(({icon:Icon,title,description,tag})=><article className="module" key={title}><div className="module-top"><div className="module-icon"><Icon size={20}/></div><span className={tag==="Temelj"?"tag ready":"tag"}>{tag}</span></div><h3>{title}</h3><p>{description}</p><div className="module-footer">Otvori modul <ArrowUpRight size={15}/></div></article>)}</div>
-        <div className="notice"><div className="notice-icon"><ShieldCheck size={19}/></div><div><strong>Sigurna osnova projekta</strong><p>Viš lokacijska struktura, korisničke uloge i PIN autentifikacija pripremljeni su u bazi podataka. Sljedeći korak je povezivanje baze i aktivacija administratorske prijave.</p></div></div>
+        <div className="notice"><div className="notice-icon"><ShieldCheck size={19}/></div><div><strong>Sigurna osnova projekta</strong><p>Višelokacijska struktura, korisničke uloge i PIN autentifikacija pripremljeni su u bazi podataka. Sljedeći korak je povezivanje baze i aktivacija administratorske prijave.</p></div></div>
         <footer>GASTRO MANAGER PRO <span>VERZIJA 2.0 · RADNA OSNOVA</span></footer>
       </div>
     </section>
