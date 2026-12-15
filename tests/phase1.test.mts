@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { AuthSecretError, resolveAuthSecret } from "../lib/auth-secret.ts";
+import { clientIp, hashIp } from "../lib/ip.ts";
+import { decideLockout, PIN_LOCKOUT_MS, PIN_MAX_ATTEMPTS, shouldLockAfterFailure } from "../lib/lockout.ts";
+import { isSameOrigin } from "../lib/origin.ts";
+import { highestRole, initials } from "../lib/roles.ts";
+import { setupTokenMatches, setupTokenStatus } from "../lib/setup-token.ts";
+import { slugify } from "../lib/slug.ts";
+import { pinSchema, setupSchema } from "../lib/validation.ts";
+
+test("importing the secret helper does not throw when production has no AUTH_SECRET", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--input-type=module", "-e", "import './lib/auth-secret.ts'; console.log('imported')"],
+    {
+      cwd: new URL("..", import.meta.url),
+      env: { ...process.env, NODE_ENV: "production", AUTH_SECRET: "" },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /imported/);
+});
+
+test("production rejects a short or public AUTH_SECRET only when the function runs", () => {
+  assert.throws(() => resolveAuthSecret({ NODE_ENV: "production", AUTH_SECRET: "short" } as NodeJS.ProcessEnv), AuthSecretError);
+  assert.throws(
+    () =>
+      resolveAuthSecret({
+        NODE_ENV: "production",
+        AUTH_SECRET: "replace-with-a-long-random-secret-at-least-32-characters",
+      } as NodeJS.ProcessEnv),
+    /public example/,
+  );
+  const secret = "a".repeat(32);
+  assert.equal(resolveAuthSecret({ NODE_ENV: "production", AUTH_SECRET: `  ${secret}  ` } as NodeJS.ProcessEnv), secret);
+});
+
+test("development ignores a missing secret instead of signing with it", () => {
+  const secret = resolveAuthSecret({ NODE_ENV: "development" } as NodeJS.ProcessEnv);
+  assert.ok(secret.length >= 32);
+});
+
+test("lockout allows four failures and blocks the fifth until the window ends", () => {
+  const now = new Date("2026-12-15T12:00:00Z");
+  assert.deepEqual(decideLockout({ failedAttempts: 4, lockedUntil: null, now }), {
+    action: "allow",
+    resetCounter: false,
+  });
+  const blocked = decideLockout({ failedAttempts: PIN_MAX_ATTEMPTS, lockedUntil: null, now });
+  assert.equal(blocked.action, "reject");
+  if (blocked.action === "reject") {
+    assert.equal(blocked.retryAt.getTime() - now.getTime(), PIN_LOCKOUT_MS);
+  }
+  const future = new Date(now.getTime() + 60_000);
+  assert.equal(decideLockout({ failedAttempts: 5, lockedUntil: future, now }).action, "reject");
+  const past = new Date(now.getTime() - 60_000);
+  assert.deepEqual(decideLockout({ failedAttempts: 5, lockedUntil: past, now }), {
+    action: "allow",
+    resetCounter: true,
+  });
+  assert.equal(shouldLockAfterFailure(4), false);
+  assert.equal(shouldLockAfterFailure(5), true);
+});
+
+test("origin check blocks cross-site posts and allows same-host requests", () => {
+  assert.equal(isSameOrigin(new Request("https://app.example/api/auth/pin", { method: "POST" })), true);
+  assert.equal(
+    isSameOrigin(
+      new Request("https://app.example/api/auth/pin", {
+        method: "POST",
+        headers: { origin: "https://app.example", host: "app.example" },
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    isSameOrigin(
+      new Request("https://app.example/api/auth/pin", {
+        method: "POST",
+        headers: { origin: "https://evil.example", host: "app.example" },
+      }),
+    ),
+    false,
+  );
+});
+
+test("client IP uses the first forwarded address and the hash hides it", () => {
+  const request = new Request("https://app.example", {
+    headers: { "x-forwarded-for": "203.0.113.8, 10.0.0.1" },
+  });
+  assert.equal(clientIp(request), "203.0.113.8");
+  const hash = hashIp(clientIp(request), "secret-secret-secret-secret-secret");
+  assert.equal(hash.length, 64);
+  assert.equal(hash.includes("203.0.113.8"), false);
+});
+
+test("slugs keep Croatian names readable", () => {
+  assert.equal(slugify("Đakovo kuhinja"), "dakovo-kuhinja");
+  assert.equal(slugify("  Čevapčići  "), "cevapcici");
+  assert.equal(slugify("!!!"), "tvrtka");
+});
+
+test("role rank and initials", () => {
+  assert.equal(highestRole(["EMPLOYEE", "MANAGER", "ADMIN"]), "ADMIN");
+  assert.equal(highestRole([]), "EMPLOYEE");
+  assert.equal(initials("Ana Horvat"), "AH");
+  assert.equal(initials("čedo"), "Č");
+});
+
+test("setup token is optional until it is configured", () => {
+  assert.equal(setupTokenStatus({} as NodeJS.ProcessEnv), "off");
+  assert.equal(setupTokenMatches(undefined, {} as NodeJS.ProcessEnv), true);
+  assert.equal(setupTokenStatus({ SETUP_TOKEN: "short" } as NodeJS.ProcessEnv), "invalid");
+  assert.equal(setupTokenMatches("short", { SETUP_TOKEN: "short" } as NodeJS.ProcessEnv), false);
+  const env = { SETUP_TOKEN: "correct-token-value" } as NodeJS.ProcessEnv;
+  assert.equal(setupTokenStatus(env), "on");
+  assert.equal(setupTokenMatches("correct-token-value", env), true);
+  assert.equal(setupTokenMatches("wrong-token-value!!", env), false);
+});
+
+test("PIN and setup payloads accept 4 to 6 digits and reject the rest", () => {
+  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "1234" }).success, true);
+  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "1234567" }).success, false);
+  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "12ab" }).success, false);
+  assert.equal(
+    setupSchema.safeParse({
+      companyName: "Kuhinja",
+      locationName: "Centar",
+      ownerName: "Ana Horvat",
+      email: "",
+      pin: "123456",
+    }).success,
+    true,
+  );
+  assert.equal(
+    setupSchema.safeParse({
+      companyName: "Kuhinja",
+      locationName: "Centar",
+      ownerName: "Ana Horvat",
+      email: "nije-email",
+      pin: "123456",
+    }).success,
+    false,
+  );
+});

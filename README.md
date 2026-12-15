@@ -1,34 +1,108 @@
 # Gastro Manager Pro 2.0
 
-A multi-location operations platform for hospitality businesses.
+Višelokacijski sustav za ugostiteljstvo. Primarni jezik sučelja je hrvatski.
 
-## Stack
-- Next.js 15 / React 19 / TypeScript
-- PostgreSQL + Prisma
-- PIN-based employee authentication
-- Signed, HTTP-only session cookie
+Faza 1 pokriva stabilizaciju: prijavu PIN-om, sesiju, jednokratni setup, Prisma shemu i deploy konfiguraciju. Rasporedi, dokumentacija, skladište, financije i operativa još nisu moduli — dashboard ih ne prikazuje kao gotove brojke.
 
-## Local development
-1. Install Node.js 20.9+.
-2. Copy `.env.example` to `.env`.
-3. Set `DATABASE_URL` to a PostgreSQL database.
-4. Generate a strong random `AUTH_SECRET` (32+ characters).
-5. Run `npm install`.
-6. Run `npx prisma generate` and `npx prisma db push`.
-7. Run `npm run dev`.
+## Što aplikacija već radi
 
-Open `/setup` once to create the company, first location, and owner PIN. Initial setup is closed after the first user is created.
+- Jednokratni setup tvrtke, prve lokacije i vlasnika
+- PIN prijava (4–6 znamenki) uz odabir zaposlenika unutar tvrtke
+- bcrypt sažetak PIN-a, JWT u HTTP-only kolačiću i opoziv sesije u bazi
+- Zaključavanje nakon 5 pogrešnih PIN-ova (15 minuta) i ograničenje pokušaja po adresi
+- Odjava, isteka sesije nakon 7 dana i nakon 8 sati neaktivnosti
+- Uloge `OWNER`, `ADMIN`, `MANAGER`, `EMPLOYEE` i izolacija popisa za prijavu po tvrtki
 
-## Deployment
-Deploy the repository to a Node-compatible host such as Vercel. Configure `DATABASE_URL` and `AUTH_SECRET` as production environment variables, then run Prisma schema deployment before serving traffic.
+## Lokalno pokretanje
 
-## Current implementation
-- Initial multi-company data model and company locations
-- User membership and role model
-- One-time owner/company setup
-- PIN login endpoint and logout endpoint
-- Session token hashing and database-backed revocation checks
-- Responsive dashboard shell
+Treba Node.js 22 (podržan je i 20.9+).
 
-## Production hardening still required
-Before real staff use: add rate limiting and lockout to PIN login, complete authorization guards for every protected route, add audit logs, backups, automated tests, and deployment verification.
+1. `npm install`
+2. Kopirajte `.env.example` u `.env` i popunite vrijednosti. Ne committajte `.env`.
+3. `npm run check:env` — ispisuje samo oblik URL-a, nikad lozinku.
+4. `npx prisma migrate deploy`
+5. `npm run dev`
+
+Otvorite `/setup` dok nema nijednog korisnika. Nakon toga prijava je na `/login`.
+
+## AUTH_SECRET
+
+Provjera živi u `lib/auth-secret.ts` i zove se tek kad se sesija potpisuje ili provjerava. Ranije je bila na vrhu `lib/auth.ts`, pa se izvršavala čim se modul učita. Vercel build pokreće `next build` s `NODE_ENV=production`. Ako `AUTH_SECRET` tada nedostaje, kraći je od 32 znaka ili je zalijepljen primjer iz repozitorija, build ili hladni start funkcije puca s porukom `AUTH_SECRET must contain at least 32 characters.`
+
+Build više ne ovisi o toj varijabli. Prijava i dalje neće raditi dok je ne postavite.
+
+Generiranje:
+
+```bash
+openssl rand -base64 32
+```
+
+Ili:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+Na Vercelu: projekt → **Settings** → **Environment Variables**.
+
+- Key: `AUTH_SECRET`
+- Value: izlaz naredbe iznad, bez navodnika
+- Uključite **Production**, **Preview** i **Development**
+
+Isto ponovite za `DATABASE_URL`, `DIRECT_URL` i, preporučeno, `SETUP_TOKEN` (`openssl rand -base64 24`). Spremanje varijable ne mijenja već pokrenuti deployment: **Deployments → Redeploy**.
+
+Nemojte koristiti vrijednost iz `.env.example`. Ona je javna i produkcija je odbija.
+
+## Supabase i Prisma
+
+Projekt: `wbvyiftywyodhearzmae`. Pooler je u `aws-1-eu-west-1`. Vercel funkcije su u `dub1` (`vercel.json`) da budu blizu te regije.
+
+Faza 1 drži oba URL-a na **session pooleru, port 5432**:
+
+- korisnik je `postgres.wbvyiftywyodhearzmae`, ne `postgres`
+- nema `pgbouncer=true` (to gasi prepared statements i namijenjeno je transaction pooleru na portu 6543)
+- `DATABASE_URL` ima `sslmode=require&connection_limit=1`
+- `DIRECT_URL` ima samo `sslmode=require` (migracije)
+
+Setup koristi interaktivnu transakciju. Transaction pooler na portu 6543 tu transakciju prekida, zato ga Faza 1 ne koristi. Port 6543 ima smisla kasnije, kad se takve transakcije uklone.
+
+Izravni host `db.wbvyiftywyodhearzmae.supabase.co` često je samo IPv6. Session pooler je IPv4 i pouzdaniji je izbor za `DIRECT_URL`.
+
+Posebne znakove u lozinci treba URL-enkodirati.
+
+Migracija `prisma/migrations/20261215233000_init` je početna shema, uključujući zaključavanje PIN-a i evidenciju prijava. Na praznoj bazi:
+
+```bash
+npx prisma migrate deploy
+```
+
+Ako su tablice već nastale starim `prisma db push`, ne pokrećite init ponovno preko postojećih tablica. Uskladite shemu s `npx prisma db push`, zatim označite migraciju kao primijenjenu:
+
+```bash
+npx prisma migrate resolve --applied 20261215233000_init
+```
+
+`migrate dev` traži shadow bazu i nije naredba za produkciju.
+
+## Vercel
+
+- Node: `22.x` (`package.json` `engines`)
+- Build: `prisma generate && next build` (i u `package.json` i u `vercel.json`)
+- `postinstall` također pokreće `prisma generate`, pa klijent postoji i ako se build naredba ikad vrati na goli `next build`
+- Prisma engine za Vercel: `rhel-openssl-3.0.x`
+- Obavezne varijable u svakom okruženju koje servirate: `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`
+- `DIRECT_URL` treba samo alatu za migraciju, ne runtimeu. Ipak ga stavite u Vercel da ručni `migrate deploy` ima istu vrijednost.
+- `SETUP_TOKEN` je opcionalan. Bez njega prva osoba koja otvori `/setup` postaje vlasnik.
+
+Ovaj repozitorij ne može sam potvrditi produkcijski deploy: lozinka baze i `AUTH_SECRET` nisu i ne smiju biti u kodu.
+
+## Provjere
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+`npm run build` mora proći i bez `DATABASE_URL` / `AUTH_SECRET`. To je namjerno: build ne smije pasti zbog tajni koje se čitaju tek u zahtjevu.

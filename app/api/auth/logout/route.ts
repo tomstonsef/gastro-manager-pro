@@ -1,14 +1,24 @@
 import { NextResponse } from "next/server";
+import { clearedSessionCookie, getSession } from "@/lib/auth";
+import { safeErrorLog } from "@/lib/errors";
+import { isSameOrigin } from "@/lib/origin";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 
-export async function POST() {
-  const session = await getSession();
-  if (session) await prisma.session.deleteMany({ where: { tokenHash: session.tokenHash } });
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Zahtjev nije prihvaćen." }, { status: 403 });
+  }
+  try {
+    const session = await getSession();
+    if (session) await prisma.session.deleteMany({ where: { tokenHash: session.tokenHash } });
+  } catch (error) {
+    console.error("Logout session revoke failed", safeErrorLog(error));
+  }
   const response = NextResponse.json({ success: true });
-  response.cookies.set("gmp_session", "", {
-    httpOnly: true, secure: process.env.NODE_ENV === "production",
-    sameSite: "lax", path: "/", maxAge: 0
-  });
+  const cookie = clearedSessionCookie();
+  response.cookies.set(cookie.name, cookie.value, cookie.options);
   return response;
 }
