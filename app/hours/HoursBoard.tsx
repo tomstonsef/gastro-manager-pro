@@ -2,37 +2,28 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
+import { canDeleteTimeEntry } from "@/lib/permissions";
 import {
-  canEditEntry,
-  canOpenCell,
-  describeDay,
   formatHours,
   formatLong,
   formatSpan,
-  parseWorkLogFields,
-  roundHours,
-  SHIFT_LABELS,
-  SHIFT_SHORT,
-  STATUS_LABELS,
   type AttendanceDay,
-  type HoursEmployeeDto,
-  type HoursLogDto,
+  type AttendanceEmployee,
+  type AttendanceLog,
+  type AttendanceMark,
   type HoursView,
-  type ShiftCode,
-  type WorkLogStatus,
-} from "@/lib/hours-calendar";
+} from "@/lib/hours-view";
 
 type Draft = {
   id: string | null;
   userId: string;
   employeeName: string;
   date: string;
+  locationId: string;
   startTime: string;
   endTime: string;
-  breakMinutes: string;
+  kind: "CLOCK" | "OVERTIME";
   note: string;
-  shiftCode: ShiftCode | "";
-  status: WorkLogStatus;
   canEdit: boolean;
 };
 
@@ -48,18 +39,20 @@ export function HoursBoard({
   days,
   employees,
   logs,
+  marks,
+  locations,
   currentUserId,
   canManage,
-  today,
   periodLabel,
 }: {
   view: HoursView;
   days: AttendanceDay[];
-  employees: HoursEmployeeDto[];
-  logs: HoursLogDto[];
+  employees: AttendanceEmployee[];
+  logs: AttendanceLog[];
+  marks: AttendanceMark[];
+  locations: { id: string; name: string }[];
   currentUserId: string;
   canManage: boolean;
-  today: string;
   periodLabel: string;
 }) {
   const router = useRouter();
@@ -74,19 +67,29 @@ export function HoursBoard({
   const confirmingRef = useRef(false);
   const titleId = useId();
   confirmingRef.current = confirming;
-  const actor = { id: currentUserId, canManage };
+  const actor = { id: currentUserId, role: canManage ? "MANAGER" as const : "EMPLOYEE" as const };
   const draftKey = draft ? `${draft.userId}:${draft.date}:${draft.id ?? "new"}` : null;
 
   const logsByUser = useMemo(() => {
-    const map = new Map<string, Map<string, HoursLogDto>>();
+    const map = new Map<string, Map<string, AttendanceLog[]>>();
     for (const log of logs) {
-      const row = map.get(log.userId) ?? new Map<string, HoursLogDto>();
-      row.set(log.date, log);
+      const row = map.get(log.userId) ?? new Map<string, AttendanceLog[]>();
+      const day = row.get(log.date) ?? [];
+      day.push(log);
+      row.set(log.date, day);
       map.set(log.userId, row);
     }
     return map;
   }, [logs]);
-
+  const markByUser = useMemo(() => {
+    const map = new Map<string, Map<string, AttendanceMark["code"]>>();
+    for (const mark of marks) {
+      const row = map.get(mark.userId) ?? new Map<string, AttendanceMark["code"]>();
+      if (!row.has(mark.date)) row.set(mark.date, mark.code);
+      map.set(mark.userId, row);
+    }
+    return map;
+  }, [marks]);
   const listed = useMemo(
     () =>
       [...logs].sort((a, b) => {
@@ -95,18 +98,6 @@ export function HoursBoard({
       }),
     [logs],
   );
-
-  const periodTotal = useMemo(() => roundHours(logs.reduce((sum, log) => sum + log.hours, 0)), [logs]);
-  const preview = draft
-    ? parseWorkLogFields({
-        startTime: draft.startTime,
-        endTime: draft.endTime,
-        breakMinutes: draft.breakMinutes.trim() === "" ? 0 : Number(draft.breakMinutes),
-        note: draft.note,
-        shiftCode: draft.shiftCode,
-        status: draft.status,
-      })
-    : null;
 
   useEffect(() => {
     if (!draftKey || !dialogRef.current) return;
@@ -151,35 +142,47 @@ export function HoursBoard({
     setError("");
   }
 
-  function openCell(employee: HoursEmployeeDto, day: AttendanceDay, log: HoursLogDto | undefined) {
-    if (!canOpenCell(actor, employee.id)) return;
+  function canEdit(userId: string) {
+    return canDeleteTimeEntry(actor, { userId });
+  }
+
+  function openCreate(employee: AttendanceEmployee, day: AttendanceDay) {
+    if (!canEdit(employee.id)) return;
     setConfirmId(null);
     setConfirming(false);
     setError("");
     setDraft({
-      id: log?.id ?? null,
+      id: null,
       userId: employee.id,
       employeeName: employee.fullName,
       date: day.date,
-      startTime: log?.startTime ?? "",
-      endTime: log?.endTime ?? "",
-      breakMinutes: log ? String(log.breakMinutes) : "0",
-      note: log?.note ?? "",
-      shiftCode: log?.shiftCode ?? "",
-      status: log?.status ?? "DRAFT",
-      canEdit: canEditEntry(actor, employee.id, log?.status ?? null),
+      locationId: locations[0]?.id ?? "",
+      startTime: "08:00",
+      endTime: "16:00",
+      kind: "CLOCK",
+      note: "",
+      canEdit: true,
     });
   }
 
-  function openLog(log: HoursLogDto) {
-    const employee = employees.find((item) => item.id === log.userId) ?? {
-      id: log.userId,
-      fullName: log.employeeName,
-      jobTitle: null,
-      locationName: null,
-      role: "EMPLOYEE" as const,
-    };
-    openCell(employee, days.find((item) => item.date === log.date) ?? describeDay(log.date, today), log);
+  function openLog(log: AttendanceLog) {
+    const allowed = canEdit(log.userId);
+    if (!allowed && log.userId !== currentUserId) return;
+    setConfirmId(null);
+    setConfirming(false);
+    setError("");
+    setDraft({
+      id: log.id,
+      userId: log.userId,
+      employeeName: log.employeeName,
+      date: log.date,
+      locationId: log.locationId,
+      startTime: log.startTime,
+      endTime: log.endTime ?? "",
+      kind: log.kind,
+      note: log.note ?? "",
+      canEdit: allowed && !log.open,
+    });
   }
 
   function onGridKeyDown(event: KeyboardEvent<HTMLTableElement>) {
@@ -188,9 +191,7 @@ export function HoursBoard({
     const row = Number(event.target.dataset.row);
     const col = Number(event.target.dataset.col);
     if (!Number.isInteger(row) || !Number.isInteger(col)) return;
-    const next = event.currentTarget.querySelector<HTMLButtonElement>(
-      `button[data-row="${row + delta[0]}"][data-col="${col + delta[1]}"]`,
-    );
+    const next = event.currentTarget.querySelector<HTMLButtonElement>(`button[data-row="${row + delta[0]}"][data-col="${col + delta[1]}"]`);
     if (!next) return;
     event.preventDefault();
     next.focus();
@@ -198,26 +199,22 @@ export function HoursBoard({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft?.canEdit || !preview) return;
-    if (!preview.ok) {
-      setError(preview.error);
-      return;
-    }
-    const payload = {
-      startTime: preview.value.startTime,
-      endTime: preview.value.endTime,
-      breakMinutes: preview.value.breakMinutes,
-      note: preview.value.note,
-      shiftCode: preview.value.shiftCode,
-      ...(canManage ? { status: preview.value.status ?? draft.status } : {}),
-    };
+    if (!draft?.canEdit) return;
     setBusy(true);
     setError("");
     try {
       const response = await fetch(draft.id ? `/api/hours/${draft.id}` : "/api/hours", {
         method: draft.id ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(draft.id ? payload : { ...payload, userId: draft.userId, date: draft.date }),
+        body: JSON.stringify({
+          userId: draft.userId,
+          locationId: draft.locationId,
+          date: draft.date,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
+          kind: draft.kind,
+          note: draft.note,
+        }),
       });
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
@@ -225,7 +222,6 @@ export function HoursBoard({
         return;
       }
       setDraft(null);
-      setConfirming(false);
       startTransition(() => router.refresh());
     } catch {
       setError("Spremanje nije uspjelo. Provjerite vezu i pokušajte ponovno.");
@@ -255,6 +251,8 @@ export function HoursBoard({
     }
   }
 
+  const periodHours = logs.reduce((sum, log) => sum + log.hours, 0);
+
   return (
     <div className="hours-board" aria-busy={busy || pending}>
       {employees.length === 0 ? (
@@ -265,34 +263,27 @@ export function HoursBoard({
             <caption className="sr-only">Evidencija radnih sati, {periodLabel}</caption>
             <thead>
               <tr>
-                <th className="sticky-name" scope="col">
-                  Zaposlenik
-                </th>
+                <th className="sticky-name" scope="col">Zaposlenik</th>
                 {days.map((day) => (
                   <th key={day.date} scope="col" className={dayClass(day)} title={day.holiday ?? undefined}>
                     <span className="hours-dom">{day.day}</span>
                     <span className="hours-dow">
                       {day.weekday}
-                      {day.holiday ? (
-                        <span className="hours-spark" aria-hidden="true">
-                          {" "}
-                          ✦
-                        </span>
-                      ) : null}
+                      {day.holiday ? <span className="hours-spark" aria-hidden="true"> ✦</span> : null}
                     </span>
                     {day.holiday ? <span className={view === "month" ? "sr-only" : "hours-holiday-name"}>{day.holidayShort}</span> : null}
                   </th>
                 ))}
-                <th className="sticky-total" scope="col">
-                  Ukupno
-                </th>
+                <th className="sticky-total" scope="col">Ukupno</th>
               </tr>
             </thead>
             <tbody>
               {employees.map((employee, row) => {
                 const rowLogs = logsByUser.get(employee.id);
-                const total = roundHours([...(rowLogs?.values() ?? [])].reduce((sum, log) => sum + log.hours, 0));
+                const rowMarks = markByUser.get(employee.id);
+                const total = rowLogs ? [...rowLogs.values()].flat().reduce((sum, log) => sum + log.hours, 0) : 0;
                 const meta = [employee.jobTitle, employee.locationName].filter(Boolean).join(" · ");
+                const editable = canEdit(employee.id);
                 return (
                   <tr key={employee.id}>
                     <th className="sticky-name" scope="row">
@@ -303,9 +294,9 @@ export function HoursBoard({
                       {meta ? <span className="hours-meta">{meta}</span> : null}
                     </th>
                     {days.map((day, col) => {
-                      const log = rowLogs?.get(day.date);
-                      const open = canOpenCell(actor, employee.id);
-                      const label = cellLabel(employee.fullName, day, log);
+                      const dayLogs = rowLogs?.get(day.date) ?? [];
+                      const badge = rowMarks?.get(day.date);
+                      const open = editable || employee.id === currentUserId;
                       return (
                         <td key={day.date} className={dayClass(day)}>
                           {open ? (
@@ -314,21 +305,20 @@ export function HoursBoard({
                               className="hours-cell-btn"
                               data-row={row}
                               data-col={col}
-                              aria-label={label}
-                              onClick={() => openCell(employee, day, log)}
+                              aria-label={cellLabel(employee.fullName, day, dayLogs, badge)}
+                              onClick={() => (dayLogs[0] ? openLog(dayLogs[0]) : openCreate(employee, day))}
                             >
-                              <CellView log={log} interactive />
+                              <CellView logs={dayLogs} badge={badge} />
                             </button>
                           ) : (
                             <div className="hours-cell-static">
-                              <CellView log={log} interactive={false} />
-                              {log ? null : <span className="sr-only">nema upisa</span>}
+                              <CellView logs={dayLogs} badge={badge} />
                             </div>
                           )}
                         </td>
                       );
                     })}
-                    <td className="sticky-total">{formatHours(total)}</td>
+                    <td className="sticky-total">{formatHours(Math.round(total * 100) / 100)}</td>
                   </tr>
                 );
               })}
@@ -340,15 +330,9 @@ export function HoursBoard({
       <section className="hours-list" aria-labelledby="hours-list-title">
         <div className="hours-list-head">
           <h2 id="hours-list-title">Upisani sati u ovom razdoblju</h2>
-          <p>
-            Ukupno u prikazu: <strong>{formatHours(periodTotal)}</strong>
-          </p>
+          <p>Ukupno u prikazu: <strong>{formatHours(Math.round(periodHours * 100) / 100)}</strong></p>
         </div>
-        {error && !draft ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error && !draft ? <p className="form-error" role="alert">{error}</p> : null}
         {listed.length === 0 ? (
           <p className="empty-note">U ovom razdoblju nema upisanih sati.</p>
         ) : (
@@ -358,49 +342,36 @@ export function HoursBoard({
                 <tr>
                   <th>Datum</th>
                   <th>Zaposlenik</th>
+                  <th>Lokacija</th>
+                  <th>Vrsta</th>
                   <th>Vrijeme</th>
-                  <th>Pauza</th>
                   <th>Sati</th>
-                  <th>Oznaka</th>
-                  <th>Status</th>
                   <th>Akcija</th>
                 </tr>
               </thead>
               <tbody>
                 {listed.map((log) => {
-                  const editable = canEditEntry(actor, log.userId, log.status);
-                  const own = log.userId === currentUserId;
+                  const editable = canEdit(log.userId);
                   return (
                     <tr key={log.id}>
                       <td>{formatLong(log.date)}</td>
                       <td>{log.employeeName}</td>
-                      <td>{formatSpan(log.startTime, log.endTime) || "—"}</td>
-                      <td>{log.breakMinutes} min</td>
-                      <td>{formatHours(log.hours)}</td>
-                      <td>{log.shiftCode ? SHIFT_LABELS[log.shiftCode] : "—"}</td>
-                      <td>{STATUS_LABELS[log.status]}</td>
+                      <td>{log.locationName}</td>
+                      <td>{log.kind === "OVERTIME" ? "Prekovremeno" : "Dolazak"}</td>
+                      <td>{log.open ? `${formatSpan(log.startTime, null)} traje` : formatSpan(log.startTime, log.endTime)}</td>
+                      <td>{log.open ? "—" : formatHours(log.hours)}</td>
                       <td className="hours-actions">
                         {confirmId === log.id ? (
                           <div className="hours-confirm">
                             <span>Obrisati ovu evidenciju? Zapis se trajno uklanja.</span>
-                            <button type="button" className="hours-text" onClick={() => setConfirmId(null)} disabled={busy}>
-                              Odustani
-                            </button>
-                            <button type="button" className="hours-text hours-text-danger" onClick={() => remove(log.id)} disabled={busy}>
-                              {busy ? "Brišem…" : "Obriši"}
-                            </button>
+                            <button type="button" className="hours-text" onClick={() => setConfirmId(null)} disabled={busy}>Odustani</button>
+                            <button type="button" className="hours-text hours-text-danger" onClick={() => remove(log.id)} disabled={busy}>{busy ? "Brišem…" : "Obriši"}</button>
                           </div>
                         ) : (
                           <div className="hours-confirm">
-                            {editable || own ? (
-                              <button type="button" className="hours-text" onClick={() => openLog(log)}>
-                                {editable ? "Uredi" : "Pogledaj"}
-                              </button>
-                            ) : null}
+                            <button type="button" className="hours-text" onClick={() => openLog(log)}>{editable && !log.open ? "Uredi" : "Pogledaj"}</button>
                             {editable ? (
-                              <button type="button" className="hours-text hours-text-danger" onClick={() => setConfirmId(log.id)} disabled={busy}>
-                                Obriši
-                              </button>
+                              <button type="button" className="hours-text hours-text-danger" onClick={() => setConfirmId(log.id)} disabled={busy}>Obriši</button>
                             ) : null}
                           </div>
                         )}
@@ -416,134 +387,59 @@ export function HoursBoard({
 
       {draft ? (
         <div className="hours-overlay" onMouseDown={close}>
-          <div
-            ref={dialogRef}
-            className="hours-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+          <div ref={dialogRef} className="hours-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onMouseDown={(event) => event.stopPropagation()}>
             {confirming && draft.id ? (
               <div>
                 <h2 id={titleId}>Brisanje evidencije</h2>
-                <p className="hours-modal-copy">
-                  Obrisati evidenciju za {draft.employeeName}, {formatLong(draft.date)} Zapis se trajno uklanja.
-                </p>
-                {error ? (
-                  <p className="form-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
+                <p className="hours-modal-copy">Obrisati evidenciju: {draft.employeeName}, {formatLong(draft.date)} Zapis se trajno uklanja.</p>
+                {error ? <p className="form-error" role="alert">{error}</p> : null}
                 <div className="hours-modal-actions">
-                  <button ref={cancelRef} type="button" className="hours-secondary" onClick={() => setConfirming(false)} disabled={busy}>
-                    Odustani
-                  </button>
-                  <button type="button" className="hours-danger" onClick={() => remove(draft.id ?? "")} disabled={busy}>
-                    {busy ? "Brišem…" : "Obriši evidenciju"}
-                  </button>
+                  <button ref={cancelRef} type="button" className="hours-secondary" onClick={() => setConfirming(false)} disabled={busy}>Odustani</button>
+                  <button type="button" className="hours-danger" onClick={() => remove(draft.id ?? "")} disabled={busy}>{busy ? "Brišem…" : "Obriši evidenciju"}</button>
                 </div>
               </div>
             ) : (
               <form onSubmit={onSubmit} noValidate>
                 <h2 id={titleId}>{draft.id ? "Izmjena evidencije" : "Nova evidencija"}</h2>
-                <p className="hours-modal-copy">
-                  {draft.employeeName}, {formatLong(draft.date)}
-                </p>
-                {draft.canEdit ? null : <p className="hours-lock">Odobrenu evidenciju može mijenjati vlasnik ili voditelj.</p>}
+                <p className="hours-modal-copy">{draft.employeeName}, {formatLong(draft.date)}</p>
+                {draft.canEdit ? null : <p className="hours-lock">Otvoren dolazak zatvara se gumbom za odlazak. Tuđi zapis može mijenjati voditelj.</p>}
                 <fieldset disabled={busy || !draft.canEdit}>
                   <div className="hours-times">
                     <label>
                       Početak
-                      <input
-                        type="time"
-                        step={60}
-                        value={draft.startTime}
-                        onChange={(event) => setDraft({ ...draft, startTime: event.target.value.slice(0, 5) })}
-                      />
+                      <input type="time" step={60} value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.target.value.slice(0, 5) })} />
                     </label>
                     <label>
                       Kraj
-                      <input
-                        type="time"
-                        step={60}
-                        value={draft.endTime}
-                        onChange={(event) => setDraft({ ...draft, endTime: event.target.value.slice(0, 5) })}
-                      />
+                      <input type="time" step={60} value={draft.endTime} onChange={(event) => setDraft({ ...draft, endTime: event.target.value.slice(0, 5) })} />
                     </label>
                     <label>
-                      Pauza (minute)
-                      <input
-                        inputMode="numeric"
-                        min={0}
-                        max={720}
-                        value={draft.breakMinutes}
-                        onChange={(event) => setDraft({ ...draft, breakMinutes: event.target.value })}
-                      />
+                      Vrsta
+                      <select value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value === "OVERTIME" ? "OVERTIME" : "CLOCK" })}>
+                        <option value="CLOCK">Dolazak</option>
+                        <option value="OVERTIME">Prekovremeno</option>
+                      </select>
                     </label>
                   </div>
                   <label>
-                    Oznaka
-                    <select
-                      value={draft.shiftCode}
-                      onChange={(event) => setDraft({ ...draft, shiftCode: event.target.value as ShiftCode | "" })}
-                    >
-                      <option value="">Bez oznake</option>
-                      <option value="R">R — redovni rad</option>
-                      <option value="GO">GO — godišnji</option>
-                      <option value="BO">BO — bolovanje</option>
-                      <option value="SD">SD — slobodan dan</option>
-                      <option value="BL">BL — blagdan</option>
+                    Lokacija
+                    <select value={draft.locationId} onChange={(event) => setDraft({ ...draft, locationId: event.target.value })}>
+                      {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
                     </select>
                   </label>
-                  {draft.shiftCode && draft.shiftCode !== "R" ? (
-                    <p className="hours-hint">Za godišnji, bolovanje, slobodan dan i blagdan početak i kraj nisu obavezni.</p>
-                  ) : null}
-                  {canManage ? (
-                    <label>
-                      Status
-                      <select
-                        value={draft.status}
-                        onChange={(event) => setDraft({ ...draft, status: event.target.value as WorkLogStatus })}
-                      >
-                        <option value="DRAFT">Skica</option>
-                        <option value="SUBMITTED">Predano</option>
-                        <option value="APPROVED">Odobreno</option>
-                      </select>
-                    </label>
-                  ) : (
-                    <p className="hours-status-line">Status: {STATUS_LABELS[draft.status]}</p>
-                  )}
                   <label>
                     Bilješka <span className="optional">neobavezno</span>
-                    <textarea
-                      rows={3}
-                      maxLength={500}
-                      value={draft.note}
-                      placeholder="Smjena, napomena, zamjena…"
-                      onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                    />
+                    <textarea rows={3} maxLength={500} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
                   </label>
                 </fieldset>
-                {preview?.ok ? <p className="hours-preview">Obračun: {formatHours(preview.value.hours)}</p> : null}
-                {error ? (
-                  <p className="form-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
+                {error ? <p className="form-error" role="alert">{error}</p> : null}
                 <div className="hours-modal-actions">
                   {draft.canEdit && draft.id ? (
-                    <button type="button" className="hours-danger hours-danger-quiet" onClick={() => { setError(""); setConfirming(true); }} disabled={busy}>
-                      Obriši evidenciju
-                    </button>
+                    <button type="button" className="hours-danger hours-danger-quiet" onClick={() => { setError(""); setConfirming(true); }} disabled={busy}>Obriši evidenciju</button>
                   ) : null}
-                  <button type="button" className="hours-secondary" onClick={close} disabled={busy}>
-                    {draft.canEdit ? "Odustani" : "Zatvori"}
-                  </button>
+                  <button type="button" className="hours-secondary" onClick={close} disabled={busy}>{draft.canEdit ? "Odustani" : "Zatvori"}</button>
                   {draft.canEdit ? (
-                    <button type="submit" className="hours-primary" disabled={busy}>
-                      {busy ? "Spremam…" : draft.id ? "Spremi izmjene" : "Spremi evidenciju"}
-                    </button>
+                    <button type="submit" className="hours-primary" disabled={busy}>{busy ? "Spremam…" : draft.id ? "Spremi izmjene" : "Spremi evidenciju"}</button>
                   ) : null}
                 </div>
               </form>
@@ -555,25 +451,22 @@ export function HoursBoard({
   );
 }
 
-function CellView({ log, interactive }: { log: HoursLogDto | undefined; interactive: boolean }) {
-  if (!log) {
-    return interactive ? <span className="hours-plus">+</span> : <span className="hours-dot">·</span>;
-  }
-  const span = formatSpan(log.startTime, log.endTime);
-  const code = log.shiftCode;
-  if (code && code !== "R" && !span) {
+function CellView({ logs, badge }: { logs: AttendanceLog[]; badge?: "GO" | "BO" | "SD" }) {
+  const hours = logs.reduce((sum, log) => sum + log.hours, 0);
+  const first = logs[0];
+  if (!first && badge) {
     return (
       <span className="hours-cell-stack">
-        <span className={`shift-badge shift-${code}`}>{code}</span>
-        <span className="hours-code-label">{SHIFT_SHORT[code]}</span>
+        <span className={`shift-badge shift-${badge}`}>{badge}</span>
       </span>
     );
   }
+  if (!first) return <span className="hours-plus">+</span>;
   return (
     <span className="hours-cell-stack">
-      {code && code !== "R" ? <span className={`shift-badge shift-${code}`}>{code}</span> : null}
-      {span ? <span className="hours-span">{span}</span> : null}
-      <span className="hours-amount">{formatHours(log.hours)}</span>
+      {badge ? <span className={`shift-badge shift-${badge}`}>{badge}</span> : null}
+      <span className="hours-span">{first.open ? `${formatSpan(first.startTime, null)}` : formatSpan(first.startTime, first.endTime)}</span>
+      <span className="hours-amount">{first.open && logs.length === 1 ? "traje" : formatHours(Math.round(hours * 100) / 100)}</span>
     </span>
   );
 }
@@ -586,14 +479,7 @@ function dayClass(day: AttendanceDay): string {
   return names.join(" ");
 }
 
-function cellLabel(name: string, day: AttendanceDay, log: HoursLogDto | undefined): string {
-  const when = formatLong(day.date);
-  if (!log) return `${name}, ${when} Upiši sate.`;
-  const parts = [name, when];
-  if (log.shiftCode) parts.push(SHIFT_LABELS[log.shiftCode]);
-  const span = formatSpan(log.startTime, log.endTime);
-  if (span) parts.push(span);
-  if (span || !log.shiftCode || log.shiftCode === "R") parts.push(formatHours(log.hours));
-  if (log.status === "APPROVED") parts.push("odobreno");
-  return parts.join(", ");
+function cellLabel(name: string, day: AttendanceDay, logs: AttendanceLog[], badge?: string): string {
+  if (logs.length === 0) return `${name}, ${formatLong(day.date)} ${badge ? badge : "Upiši sate."}`;
+  return `${name}, ${formatLong(day.date)}, ${formatHours(logs.reduce((sum, log) => sum + log.hours, 0))}`;
 }

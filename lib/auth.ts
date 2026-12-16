@@ -97,6 +97,8 @@ export type CurrentUser = {
   companyId: string;
   companyName: string;
   locationName: string | null;
+  locationLogoKey: string | null;
+  locationAccent: string | null;
   locationIds: string[];
   managesAllLocations: boolean;
 };
@@ -117,7 +119,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
           companyId: true,
           locationId: true,
           company: { select: { name: true } },
-          location: { select: { name: true } },
+          location: { select: { name: true, logoKey: true, accentColor: true } },
         },
       },
     },
@@ -128,11 +130,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!primary) return null;
   const sameCompany = user.memberships.filter((membership) => membership.companyId === primary.companyId);
   const managesAllLocations = canManageCompany(role);
-  const locationIds = managesAllLocations
-    ? []
-    : sameCompany.flatMap((membership) =>
-        membership.role === "MANAGER" && membership.locationId ? [membership.locationId] : [],
-      );
+  const locationIds = sameCompany.flatMap((membership) => (membership.locationId ? [membership.locationId] : []));
   return {
     id: user.id,
     fullName: user.fullName,
@@ -141,6 +139,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     companyId: primary.companyId,
     companyName: primary.company.name,
     locationName: primary.location?.name ?? null,
+    locationLogoKey: primary.location?.logoKey ?? null,
+    locationAccent: primary.location?.accentColor ?? null,
     locationIds,
     managesAllLocations,
   };

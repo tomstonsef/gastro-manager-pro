@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ClipboardList, Clock, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { BrandLockup } from "@/components/ZapMark";
+import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
 import { canManageCompany, canManageEmployees } from "@/lib/permissions";
@@ -10,12 +13,10 @@ export function AppShell({
   user,
   active,
   crumb,
-  wide = false,
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "hours";
-  wide?: boolean;
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "finance";
   crumb: string;
   children: ReactNode;
 }) {
@@ -24,13 +25,7 @@ export function AppShell({
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">G</div>
-          <div>
-            <strong>GASTRO</strong>
-            <span>MANAGER PRO</span>
-          </div>
-        </div>
+        <BrandLockup />
         <div className="workspace-label">RADNI PROSTOR</div>
         <Link className={active === "home" ? "nav-item active" : "nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}>
           <LayoutDashboard size={18} /> Pregled poslovanja
@@ -47,18 +42,27 @@ export function AppShell({
         <Link className={active === "locations" ? "nav-item active" : "nav-item"} href="/locations">
           <MapPin size={18} /> Lokacije
         </Link>
-        <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours" aria-current={active === "hours" ? "page" : undefined}>
-          <Clock size={18} /> Radni sati
+        <Link className={active === "schedule" ? "nav-item active" : "nav-item"} href="/schedule">
+          <CalendarDays size={18} /> Rasporedi
         </Link>
-        <button className="nav-item" type="button" disabled>
+        <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours">
+          <ClipboardList size={18} /> Radni sati
+        </Link>
+        <Link className={active === "tasks" ? "nav-item active" : "nav-item"} href="/tasks">
+          <ClipboardList size={18} /> Zadaci
+        </Link>
+        <Link className={active === "documents" ? "nav-item active" : "nav-item"} href="/documents">
           <ClipboardList size={18} /> Dokumentacija
-        </button>
-        <button className="nav-item" type="button" disabled>
+        </Link>
+        <Link className={active === "notices" ? "nav-item active" : "nav-item"} href="/notices">
+          <ClipboardList size={18} /> Obavijesti
+        </Link>
+        <Link className={active === "inventory" ? "nav-item active" : "nav-item"} href="/inventory">
           <Package size={18} /> Skladište
-        </button>
-        <button className="nav-item" type="button" disabled>
+        </Link>
+        <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
-        </button>
+        </Link>
         <div className="sidebar-bottom">
           {company ? (
             <Link className={active === "company" ? "nav-item active" : "nav-item"} href="/company">
@@ -70,8 +74,12 @@ export function AppShell({
             </button>
           )}
           <LogoutButton />
-          <div className="profile">
-            <div className="avatar">{initials(user.fullName)}</div>
+          <div className="profile" style={user.locationAccent ? { borderTopColor: user.locationAccent } : undefined}>
+            {logoSrc(user.locationLogoKey) ? (
+              <Image className="loc-logo small" src={logoSrc(user.locationLogoKey) ?? ""} alt="" width={36} height={36} />
+            ) : (
+              <div className="avatar">{initials(user.fullName)}</div>
+            )}
             <div>
               <strong>{user.fullName}</strong>
               <span>
@@ -85,6 +93,9 @@ export function AppShell({
       <section className="content">
         <header className="topbar">
           <div className="crumb">
+            {logoSrc(user.locationLogoKey) ? (
+              <Image className="loc-logo tiny" src={logoSrc(user.locationLogoKey) ?? ""} alt="" width={22} height={22} />
+            ) : null}
             {user.companyName} <span>/</span> {crumb}
           </div>
           <div className="top-actions">
@@ -95,12 +106,16 @@ export function AppShell({
         </header>
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
-          <Link href="/hours">Radni sati</Link>
+          <Link href="/inventory">Skladište</Link>
+          <Link href="/finance">Financije</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
-          <Link href="/locations">Lokacije</Link>
-          {company ? <Link href="/company">Tvrtka</Link> : null}
+          <Link href="/schedule">Raspored</Link>
+          <Link href="/hours">Sati</Link>
+          <Link href="/tasks">Zadaci</Link>
+          <Link href="/documents">Dokumenti</Link>
+          <Link href="/notices">Obavijesti</Link>
         </nav>
-        <div className={wide ? "page page-wide" : "page"}>{children}</div>
+        <div className="page">{children}</div>
       </section>
     </main>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLockup } from "@/components/ZapMark";
 
 export function StatusCard({
   eyebrow,
@@ -16,13 +17,7 @@ export function StatusCard({
   return (
     <main className="setup-shell">
       <section className="setup-card">
-        <div className="brand">
-          <div className="brand-mark">G</div>
-          <div>
-            <strong>GASTRO</strong>
-            <span>MANAGER PRO</span>
-          </div>
-        </div>
+        <BrandLockup />
         <div className="eyebrow">{eyebrow}</div>
         <h1>{title}</h1>
         <p className="setup-intro">{body}</p>

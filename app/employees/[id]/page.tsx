@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EmployeeForm } from "@/app/employees/EmployeeForm";
+import { SanitaryForm } from "@/app/employees/SanitaryForm";
 import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { assignableRoles, formatDateOnly } from "@/lib/employee-input";
+import { sanitaryByUser } from "@/lib/ops";
+import { sanitaryLabel } from "@/lib/ops-rules";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { centsToEuros } from "@/lib/money";
 import { canAssignRole, canManageEmployees, canSeeSalary } from "@/lib/permissions";
@@ -25,8 +28,13 @@ export default async function EditEmployeePage({
     const user = await getCurrentUser();
     if (!user) redirect("/login");
     if (!canManageEmployees(user.role)) redirect("/");
-    const [employee, locations] = await Promise.all([getEmployee(user, id), listAssignableLocations(user)]);
+    const [employee, locations, sanitary] = await Promise.all([
+      getEmployee(user, id),
+      listAssignableLocations(user),
+      sanitaryByUser(user, [id]),
+    ]);
     if (!employee) notFound();
+    const card = sanitaryLabel(sanitary.get(employee.id) ?? null, new Date());
     const locationChoices =
       employee.locationId && !locations.some((location) => location.id === employee.locationId)
         ? [...locations, { id: employee.locationId, name: "Trenutna lokacija" }]
@@ -39,6 +47,8 @@ export default async function EditEmployeePage({
         <p className="lead">
           <Link href="/employees">Natrag na popis</Link>
         </p>
+        <p className={card.tone === "expired" ? "tag bad" : card.tone === "soon" ? "tag warn" : card.tone === "ok" ? "tag ready" : "tag"}>{card.text}</p>
+        <SanitaryForm userId={employee.id} locationId={employee.locationId} expiresOn={formatDateOnly(sanitary.get(employee.id) ?? null)} />
         <EmployeeForm
           userId={employee.id}
           saved={saved === "1"}

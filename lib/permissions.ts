@@ -11,6 +11,14 @@ export function canManageEmployees(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
 }
 
+export function canManageInventory(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canManageFinance(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
 export function canManageCompany(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN";
 }
@@ -33,14 +41,8 @@ export function canEditMember(actor: UserRole, target: UserRole): boolean {
   return RANK[actor] >= RANK[target];
 }
 
-export function canManageWorkHours(role: UserRole): boolean {
-  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
-}
-
-export function canEditWorkLog(
-  actor: { id: string; role: UserRole },
-  entry: { userId: string; status: "DRAFT" | "SUBMITTED" | "APPROVED" },
-): boolean {
-  if (canManageWorkHours(actor.role)) return true;
-  return actor.id === entry.userId && entry.status !== "APPROVED";
+/** TimeEntry has no approval column, so an employee may delete every entry that belongs to them. */
+export function canDeleteTimeEntry(actor: { id: string; role: UserRole }, entry: { userId: string }): boolean {
+  if (canManageEmployees(actor.role)) return true;
+  return actor.id === entry.userId;
 }

@@ -16,19 +16,17 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees } from "@/lib/permissions";
+import { ExpiryAlerts } from "@/components/ExpiryAlerts";
+import { lowStockCount } from "@/lib/inventory";
+import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
+import { EXPIRY_WARNING_DAYS } from "@/lib/ops-rules";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-const modules: {
-  icon: typeof Users;
-  title: string;
-  description: string;
-  href?: string;
-  staffOnly?: boolean;
-}[] = [
-  { icon: Users, title: "Zaposlenici", description: "Osoblje, PIN pristup i ovlasti", href: "/employees", staffOnly: true },
-  { icon: CalendarDays, title: "Radni sati", description: "Zajednička evidencija sati i odsutnosti", href: "/hours" },
+const modules = [
+  { icon: Users, title: "Zaposlenici", description: "Osoblje, PIN pristup i ovlasti" },
+  { icon: CalendarDays, title: "Rasporedi", description: "Smjene, dostupnost i radni sati" },
   { icon: ClipboardList, title: "Dokumentacija", description: "Ugovori, potvrde i atesti" },
   { icon: Package, title: "Skladište", description: "Zalihe, inventure i normativi" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
@@ -46,9 +44,12 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
-    const [locationCount, employeeCount] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
+      expiringDocumentCount(user),
+      lowStockCount(user),
+      listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -82,10 +83,10 @@ export default async function Home() {
                 </small>
               </div>
               <div className="stat">
-                <span>RADNI SATI</span>
+                <span>AKTIVNE SMJENE</span>
                 <strong>—</strong>
                 <small>
-                  <Activity size={14} /> Evidencija tima je uključena
+                  <Activity size={14} /> Evidencija još nije aktivna
                 </small>
               </div>
             </div>
@@ -97,22 +98,26 @@ export default async function Home() {
               <span className="module-count">6 MODULA</span>
             </div>
             <div className="modules">
-              {modules.map(({ icon: Icon, title, description, href, staffOnly }) => {
-                const ready = Boolean(href) && (!staffOnly || staff);
+              {modules.map(({ icon: Icon, title, description }) => {
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Financije" ? "/finance" : null;
+                const ready = Boolean(href);
                 const body = (
                   <>
                     <div className="module-top">
                       <div className="module-icon">
                         <Icon size={20} />
                       </div>
-                      <span className={ready ? "tag ready" : "tag"}>{ready ? "Aktivno" : "U pripremi"}</span>
+                      <div className="module-tags">
+                        <span className={ready ? "tag ready" : "tag"}>{ready ? "Aktivno" : "U pripremi"}</span>
+                        {title === "Skladište" && lowStock > 0 ? <span className="tag warn">{lowStock} ispod min.</span> : null}
+                      </div>
                     </div>
                     <h3>{title}</h3>
-                    <p>{description}</p>
+                    <p>{title === "Skladište" && lowStock > 0 ? `Ispod minimalne zalihe: ${lowStock}.` : description}</p>
                     <div className="module-footer">{ready ? "Otvori modul" : "Modul još nije uključen"}</div>
                   </>
                 );
-                return ready && href ? (
+                return href ? (
                   <Link className="module" href={href} key={title}>
                     {body}
                   </Link>
@@ -123,6 +128,7 @@ export default async function Home() {
                 );
               })}
             </div>
+            <ExpiryAlerts alerts={expiryAlerts} />
             <div className="notice">
               <div className="notice-icon">
                 <ShieldCheck size={19} />
@@ -130,13 +136,14 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Zaposlenici, lokacije, podaci tvrtke i evidencija radnih sati rade na poslužitelju i vide se samo unutar
-                  vaše tvrtke. Dokumentacija, skladište, financije i operativa još nisu uključeni.
+                  Skladište, financije, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke.
+                  {lowStock > 0 ? ` Artikala ispod minimalne zalihe: ${lowStock}.` : ""}
+                  {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe ili je istekao: ${expiringDocuments}.` : ""}
                 </p>
               </div>
             </div>
             <footer>
-              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 2</span>
+              ZAP MANAGER <span>VERZIJA 2.0 · FAZA 5</span>
             </footer>
       </AppShell>
     );

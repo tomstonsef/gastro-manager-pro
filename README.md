@@ -2,7 +2,7 @@
 
 Višelokacijski sustav za ugostiteljstvo. Primarni jezik sučelja je hrvatski.
 
-Faza 1 pokriva stabilizaciju: prijavu PIN-om, sesiju, jednokratni setup, Prisma shemu i deploy konfiguraciju. Evidencija radnih sati je modul na `/hours`. Dokumentacija, skladište, financije i operativa još nisu moduli.
+Faza 1 pokriva stabilizaciju: prijavu PIN-om, sesiju, jednokratni setup, Prisma shemu i deploy konfiguraciju. Rasporedi, dokumentacija, skladište, financije i operativa još nisu moduli — dashboard ih ne prikazuje kao gotove brojke.
 
 ## Što aplikacija već radi
 
@@ -12,7 +12,6 @@ Faza 1 pokriva stabilizaciju: prijavu PIN-om, sesiju, jednokratni setup, Prisma 
 - Zaključavanje nakon 5 pogrešnih PIN-ova (15 minuta) i ograničenje pokušaja po adresi
 - Odjava, isteka sesije nakon 7 dana i nakon 8 sati neaktivnosti
 - Uloge `OWNER`, `ADMIN`, `MANAGER`, `EMPLOYEE` i izolacija popisa za prijavu po tvrtki
-- Zajednička evidencija radnih sati (`/hours`) s brisanjem, dvotjednim i mjesečnim prikazom
 
 ## Lokalno pokretanje
 
@@ -71,7 +70,7 @@ Izravni host `db.wbvyiftywyodhearzmae.supabase.co` često je samo IPv6. Session 
 
 Posebne znakove u lozinci treba URL-enkodirati.
 
-Migracija `prisma/migrations/20261215233000_init` je početna shema, uključujući zaključavanje PIN-a i evidenciju prijava. `20261216204300_enable_rls` uključuje RLS na svim tablicama u `public`, uključujući `_prisma_migrations`, bez policyja i bez FORCE. `20261216210000_phase2_employees` dodaje podatke zaposlenika, povijest i evidenciju promjena te uključuje RLS na novim tablicama. `20261216230000_work_logs` dodaje tablicu `WorkLog` za radne sate i uključuje RLS na njoj. `npx prisma migrate deploy` primjenjuje sve neriješene migracije. Ako se faza 2 mora zalijepiti u Supabase SQL Editor, datoteka je `prisma/manual/20261216210000_phase2_employees.sql`. Za radne sate datoteka je `prisma/manual/20261216230000_work_logs.sql`. Obje su idempotentne i same upisuju redak u `_prisma_migrations` ako ga još nema. Na praznoj bazi:
+Migracija `prisma/migrations/20261215233000_init` je početna shema, uključujući zaključavanje PIN-a i evidenciju prijava. `20261216204300_enable_rls` uključuje RLS na svim tablicama u `public`, uključujući `_prisma_migrations`, bez policyja i bez FORCE. `20261216210000_phase2_employees` dodaje podatke zaposlenika, povijest i evidenciju promjena te uključuje RLS na novim tablicama. `20261216220000_phase3_operations` dodaje raspored, sate, zadatke, dokumente i obavijesti. Ručni SQL za Supabase je `prisma/manual/20261216220000_phase3_operations.sql`. `20261216230000_phase4_inventory` dodaje dobavljače, artikle, promet i inventure te uključuje RLS na tim tablicama. Ručni SQL, idempotentan i siguran prije deploya, je `prisma/manual/20261216230000_phase4_inventory.sql`. `20261216233000_phase5_finance` dodaje knjigu prihoda i troškova te polja dokumenata (dobavljač, broj, datumi, bilješka, datoteka nije obavezna) i uključuje RLS na `FinanceEntry`. Ručni SQL je `prisma/manual/20261216233000_phase5_finance.sql`. Za datoteke treba privatni bucket `documents` te `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API). Bez njih ostali moduli rade, a arhiva pokazuje uputu. `npx prisma migrate deploy` primjenjuje sve neriješene migracije. Ako se faza 2 mora zalijepiti u Supabase SQL Editor, datoteka je `prisma/manual/20261216210000_phase2_employees.sql`: ista je shema, idempotentna je i sama upisuje redak u `_prisma_migrations` ako ga još nema. Na praznoj bazi:
 
 ```bash
 npx prisma migrate deploy
@@ -85,46 +84,9 @@ npx prisma migrate resolve --applied 20261215233000_init
 
 `migrate dev` traži shadow bazu i nije naredba za produkciju.
 
-## Radni sati
+## Znak i Wolt brendovi
 
-`/hours` prikazuje aktivne zaposlenike tvrtke. Zadani je dvotjedni prikaz: blokovi od 14 dana, ponedjeljak–nedjelja, s kontrolama „Prethodna 2 tjedna“, „Danas“ i „Sljedeća 2 tjedna“. Mjesečni prikaz pokazuje sve dane mjeseca i zbroj sati. Vikendi i hrvatski blagdani 2026. imaju posebno označene stupce.
-
-Vlasnik, administrator i voditelj upisuju, mijenjaju i brišu evidenciju bilo kojeg zaposlenika svoje tvrtke. Zaposlenik to može samo za vlastite zapise koji nisu u statusu `APPROVED`. Brisanje u popisu i u prozoru ćelije traži potvrdu.
-
-Jedan zaposlenik ima najviše jedan zapis po danu. Sati se računaju iz početka, kraja i pauze. Noćna smjena koja prijeđe ponoć je podržana. Oznake bez sati (`GO`, `BO`, `SD`, `BL`) vrijede 0 sati.
-
-### Dnevni Excel sync
-
-`GET /api/hours?from=YYYY-MM-DD&to=YYYY-MM-DD` traži prijavljenu sesiju i vraća samo tu tvrtku. Bez parametara vraća tekuća dva tjedna u vremenskoj zoni Europe/Zagreb. Raspon može imati najviše 93 dana.
-
-```json
-{
-  "companyId": "…",
-  "from": "2026-12-16",
-  "to": "2026-12-16",
-  "employees": [
-    { "id": "…", "fullName": "Ana Horvat", "jobTitle": "Konobar", "locationName": "Centar", "role": "EMPLOYEE" }
-  ],
-  "logs": [
-    {
-      "id": "…",
-      "userId": "…",
-      "employeeName": "Ana Horvat",
-      "date": "2026-12-16",
-      "startTime": "08:00",
-      "endTime": "16:00",
-      "breakMinutes": 30,
-      "hours": 7.5,
-      "note": null,
-      "shiftCode": "R",
-      "status": "DRAFT",
-      "locationId": "…"
-    }
-  ]
-}
-```
-
-`hours` su izračunati sati nakon pauze. Oznake: `R` redovni rad, `GO` godišnji, `BO` bolovanje, `SD` slobodan dan, `BL` blagdan. Upis je `POST /api/hours`, izmjena `PATCH /api/hours/{id}`, brisanje `DELETE /api/hours/{id}`.
+Aplikacija ima jednu fizičku lokaciju, Zap Kitchen and Bar. Na Woltu se s te iste kuhinje nude tri virtualna brenda: Zap Kitchen and Bar, Zap Street Food i Zapalačinke. Oni nisu lokacije i nemaju svoju tablicu. Znakovi su u `public/brand/` (`zap-kitchen-bar`, `zap-kitchen`, `zap-pancakes`, `zap-street-food`) za kasniju fazu dostave. Lokacija može samo odabrati jedan od tih znakova i naglasnu boju.
 
 ## Vercel
 
