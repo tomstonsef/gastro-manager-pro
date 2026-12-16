@@ -1,0 +1,478 @@
+import "server-only";
+import type { DocumentCategory, Prisma, ShiftKind, TaskStatus, TimeEntryKind } from "@prisma/client";
+import type { CurrentUser } from "@/lib/auth";
+import { canManageEmployees, canSeeSalary } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import { minutesBetween } from "@/lib/ops-rules";
+
+export class OpsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OpsError";
+  }
+}
+
+export function manages(actor: CurrentUser) {
+  return canManageEmployees(actor.role);
+}
+
+function locationGuard(actor: CurrentUser, locationId: string) {
+  if (!actor.managesAllLocations && !actor.locationIds.includes(locationId)) {
+    throw new OpsError("Lokacija nije u vašem opsegu.");
+  }
+}
+
+async function companyLocation(actor: CurrentUser, locationId: string) {
+  const location = await prisma.location.findFirst({
+    where: { id: locationId, companyId: actor.companyId, isActive: true },
+    select: { id: true, name: true },
+  });
+  if (!location) throw new OpsError("Lokacija nije dostupna.");
+  locationGuard(actor, location.id);
+  return location;
+}
+
+async function companyEmployee(actor: CurrentUser, userId: string, locationId: string) {
+  const membership = await prisma.membership.findFirst({
+    where: {
+      userId,
+      companyId: actor.companyId,
+      locationId,
+      status: "ACTIVE",
+    },
+    select: { userId: true },
+  });
+  if (!membership) throw new OpsError("Zaposlenik nije aktivan na toj lokaciji.");
+}
+
+export async function peopleForLocation(actor: CurrentUser, locationId?: string) {
+  return prisma.user.findMany({
+    where: {
+      memberships: {
+        some: {
+          companyId: actor.companyId,
+          status: "ACTIVE",
+          ...(locationId ? { locationId } : actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+        },
+      },
+    },
+    select: { id: true, fullName: true },
+    orderBy: { fullName: "asc" },
+  });
+}
+
+export async function locationsFor(actor: CurrentUser) {
+  return prisma.location.findMany({
+    where: {
+      companyId: actor.companyId,
+      isActive: true,
+      ...(actor.managesAllLocations ? {} : { id: { in: actor.locationIds } }),
+    },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function listShifts(actor: CurrentUser, from: Date, to: Date) {
+  const ownOnly = !manages(actor);
+  return prisma.shift.findMany({
+    where: {
+      companyId: actor.companyId,
+      startsAt: { gte: from, lt: to },
+      ...(ownOnly ? { userId: actor.id } : actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+    },
+    select: {
+      id: true,
+      startsAt: true,
+      endsAt: true,
+      kind: true,
+      notes: true,
+      location: { select: { id: true, name: true } },
+      user: { select: { id: true, fullName: true } },
+      swaps: { where: { status: "PENDING" }, select: { id: true, target: { select: { fullName: true } } } },
+    },
+    orderBy: { startsAt: "asc" },
+  });
+}
+
+export async function createShift(actor: CurrentUser, input: { locationId: string; userId: string; startsAt: Date; endsAt: Date; kind: ShiftKind; notes: string }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za raspored.");
+  if (input.endsAt <= input.startsAt) throw new OpsError("Smjena mora završiti nakon početka.");
+  await companyLocation(actor, input.locationId);
+  await companyEmployee(actor, input.userId, input.locationId);
+  const shift = await prisma.shift.create({
+    data: {
+      companyId: actor.companyId,
+      locationId: input.locationId,
+      userId: input.userId,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      kind: input.kind,
+      notes: input.notes || null,
+      createdById: actor.id,
+    },
+  });
+  await audit(actor, "SHIFT_CREATE", "Shift", shift.id, "Smjena je dodana u raspored.");
+  return shift.id;
+}
+
+export async function deleteShift(actor: CurrentUser, shiftId: string) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za raspored.");
+  const shift = await prisma.shift.findFirst({ where: { id: shiftId, companyId: actor.companyId } });
+  if (!shift) throw new OpsError("Smjena nije pronađena.");
+  locationGuard(actor, shift.locationId);
+  await prisma.shift.delete({ where: { id: shift.id } });
+  await audit(actor, "SHIFT_DELETE", "Shift", shift.id, "Smjena je uklonjena iz rasporeda.");
+}
+
+export async function requestSwap(actor: CurrentUser, shiftId: string, targetUserId: string) {
+  const shift = await prisma.shift.findFirst({ where: { id: shiftId, companyId: actor.companyId } });
+  if (!shift || shift.userId !== actor.id) throw new OpsError("Možete tražiti zamjenu samo svoje smjene.");
+  if (targetUserId === actor.id) throw new OpsError("Odaberite drugog zaposlenika.");
+  await companyEmployee(actor, targetUserId, shift.locationId);
+  await prisma.shiftSwap.create({
+    data: { companyId: actor.companyId, shiftId: shift.id, requestedById: actor.id, targetUserId, status: "PENDING" },
+  });
+}
+
+export async function decideSwap(actor: CurrentUser, swapId: string, accept: boolean) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za zamjenu smjene.");
+  const swap = await prisma.shiftSwap.findFirst({
+    where: { id: swapId, companyId: actor.companyId, status: "PENDING" },
+    include: { shift: true },
+  });
+  if (!swap) throw new OpsError("Zamjena nije pronađena.");
+  locationGuard(actor, swap.shift.locationId);
+  if (accept) {
+    await companyEmployee(actor, swap.targetUserId, swap.shift.locationId);
+    await prisma.$transaction([
+      prisma.shift.update({ where: { id: swap.shiftId }, data: { userId: swap.targetUserId } }),
+      prisma.shiftSwap.update({ where: { id: swap.id }, data: { status: "ACCEPTED" } }),
+    ]);
+    await audit(actor, "SHIFT_SWAP", "Shift", swap.shiftId, "Zamjena smjene je prihvaćena.");
+  } else {
+    await prisma.shiftSwap.update({ where: { id: swap.id }, data: { status: "REJECTED" } });
+  }
+}
+
+export async function listSwaps(actor: CurrentUser) {
+  if (!manages(actor)) return [];
+  return prisma.shiftSwap.findMany({
+    where: {
+      companyId: actor.companyId,
+      status: "PENDING",
+      ...(actor.managesAllLocations ? {} : { shift: { locationId: { in: actor.locationIds } } }),
+    },
+    select: {
+      id: true,
+      createdAt: true,
+      requestedBy: { select: { fullName: true } },
+      target: { select: { fullName: true } },
+      shift: { select: { startsAt: true, location: { select: { name: true } } } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function listTimeEntries(actor: CurrentUser, from: Date, to: Date) {
+  const ownOnly = !manages(actor);
+  return prisma.timeEntry.findMany({
+    where: {
+      companyId: actor.companyId,
+      startedAt: { gte: from, lt: to },
+      ...(ownOnly ? { userId: actor.id } : actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+    },
+    select: {
+      id: true,
+      kind: true,
+      startedAt: true,
+      endedAt: true,
+      note: true,
+      user: { select: { id: true, fullName: true, salaryCents: true } },
+      location: { select: { id: true, name: true } },
+    },
+    orderBy: { startedAt: "desc" },
+  });
+}
+
+export async function openClock(actor: CurrentUser) {
+  return prisma.timeEntry.findFirst({
+    where: { companyId: actor.companyId, userId: actor.id, kind: "CLOCK", endedAt: null },
+    select: { id: true, startedAt: true, location: { select: { name: true } } },
+  });
+}
+
+export async function clockIn(actor: CurrentUser, locationId: string) {
+  const existing = await openClock(actor);
+  if (existing) throw new OpsError("Dolazak je već evidentiran. Prvo evidentirajte odlazak.");
+  const location = await prisma.location.findFirst({
+    where: { id: locationId, companyId: actor.companyId, isActive: true },
+    select: { id: true },
+  });
+  if (!location) throw new OpsError("Lokacija nije dostupna.");
+  if (!actor.managesAllLocations && !actor.locationIds.includes(location.id)) {
+    throw new OpsError("Niste dodijeljeni toj lokaciji.");
+  }
+  await prisma.timeEntry.create({
+    data: { companyId: actor.companyId, locationId: location.id, userId: actor.id, kind: "CLOCK", startedAt: new Date() },
+  });
+}
+
+export async function clockOut(actor: CurrentUser) {
+  const existing = await openClock(actor);
+  if (!existing) throw new OpsError("Nema otvorenog dolaska.");
+  await prisma.timeEntry.update({ where: { id: existing.id }, data: { endedAt: new Date() } });
+}
+
+export async function addTimeEntry(actor: CurrentUser, input: { userId: string; locationId: string; kind: TimeEntryKind; startedAt: Date; endedAt: Date; note: string }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za evidenciju sati.");
+  if (input.endedAt <= input.startedAt) throw new OpsError("Odlazak mora biti nakon dolaska.");
+  await companyLocation(actor, input.locationId);
+  await companyEmployee(actor, input.userId, input.locationId);
+  await prisma.timeEntry.create({
+    data: {
+      companyId: actor.companyId,
+      locationId: input.locationId,
+      userId: input.userId,
+      kind: input.kind,
+      startedAt: input.startedAt,
+      endedAt: input.endedAt,
+      note: input.note || null,
+    },
+  });
+}
+
+export function summarizeHours(entries: { kind: TimeEntryKind; startedAt: Date; endedAt: Date | null; user: { id: string; fullName: string }; location: { id: string; name: string } }[]) {
+  const byUser = new Map<string, { name: string; clock: number; overtime: number }>();
+  const byLocation = new Map<string, { name: string; clock: number; overtime: number }>();
+  for (const entry of entries) {
+    if (!entry.endedAt) continue;
+    const minutes = minutesBetween(entry.startedAt, entry.endedAt);
+    const user = byUser.get(entry.user.id) ?? { name: entry.user.fullName, clock: 0, overtime: 0 };
+    const location = byLocation.get(entry.location.id) ?? { name: entry.location.name, clock: 0, overtime: 0 };
+    if (entry.kind === "OVERTIME") {
+      user.overtime += minutes;
+      location.overtime += minutes;
+    } else {
+      user.clock += minutes;
+      location.clock += minutes;
+    }
+    byUser.set(entry.user.id, user);
+    byLocation.set(entry.location.id, location);
+  }
+  return { byUser: [...byUser.values()], byLocation: [...byLocation.values()] };
+}
+
+export async function salaryByLocation(actor: CurrentUser) {
+  if (!canSeeSalary(actor.role)) return [];
+  const memberships = await prisma.membership.findMany({
+    where: {
+      companyId: actor.companyId,
+      status: "ACTIVE",
+      ...(actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+    },
+    select: { location: { select: { name: true } }, user: { select: { salaryCents: true } } },
+  });
+  const totals = new Map<string, number>();
+  for (const membership of memberships) {
+    const name = membership.location?.name ?? "Bez lokacije";
+    totals.set(name, (totals.get(name) ?? 0) + (membership.user.salaryCents ?? 0));
+  }
+  return [...totals.entries()].map(([name, cents]) => ({ name, cents }));
+}
+
+export async function listTasks(actor: CurrentUser) {
+  const where: Prisma.TaskWhereInput = { companyId: actor.companyId };
+  if (!manages(actor)) where.assigneeId = actor.id;
+  else if (!actor.managesAllLocations) {
+    where.OR = [{ locationId: { in: actor.locationIds } }, { assigneeId: actor.id }];
+  }
+  return prisma.task.findMany({
+    where,
+    select: {
+      id: true,
+      title: true,
+      details: true,
+      dueOn: true,
+      status: true,
+      location: { select: { name: true } },
+      assignee: { select: { fullName: true } },
+    },
+    orderBy: [{ status: "asc" }, { dueOn: "asc" }],
+  });
+}
+
+export async function createTask(actor: CurrentUser, input: { title: string; details: string; locationId: string; assigneeId: string; dueOn: Date | null }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za zadatke.");
+  const title = input.title.trim();
+  if (title.length < 2 || title.length > 140) throw new OpsError("Naslov zadatka mora imati 2 do 140 znakova.");
+  if (input.locationId) await companyLocation(actor, input.locationId);
+  if (input.assigneeId && input.locationId) await companyEmployee(actor, input.assigneeId, input.locationId);
+  if (input.assigneeId && !input.locationId) {
+    const member = await prisma.membership.findFirst({
+      where: { userId: input.assigneeId, companyId: actor.companyId, status: "ACTIVE" },
+      select: { locationId: true },
+    });
+    if (!member) throw new OpsError("Zaposlenik nije pronađen.");
+    if (!actor.managesAllLocations && member.locationId && !actor.locationIds.includes(member.locationId)) {
+      throw new OpsError("Zaposlenik nije u vašem opsegu.");
+    }
+  }
+  const task = await prisma.task.create({
+    data: {
+      companyId: actor.companyId,
+      locationId: input.locationId || null,
+      assigneeId: input.assigneeId || null,
+      createdById: actor.id,
+      title,
+      details: input.details.trim() || null,
+      dueOn: input.dueOn,
+    },
+  });
+  await audit(actor, "TASK_CREATE", "Task", task.id, `Zadatak „${title}” je dodan.`);
+}
+
+export async function setTaskStatus(actor: CurrentUser, taskId: string, status: TaskStatus) {
+  const task = await prisma.task.findFirst({ where: { id: taskId, companyId: actor.companyId } });
+  if (!task) throw new OpsError("Zadatak nije pronađen.");
+  if (!manages(actor) && task.assigneeId !== actor.id) throw new OpsError("Nemate ovlast za taj zadatak.");
+  if (!manages(actor) && status !== "DONE") throw new OpsError("Možete samo označiti zadatak obavljenim.");
+  if (task.locationId) locationGuard(actor, task.locationId);
+  await prisma.task.update({ where: { id: task.id }, data: { status } });
+}
+
+const documentSelect = {
+  id: true,
+  title: true,
+  fileName: true,
+  mimeType: true,
+  sizeBytes: true,
+  category: true,
+  expiresOn: true,
+  createdAt: true,
+  locationId: true,
+  userId: true,
+  storagePath: true,
+  location: { select: { name: true } },
+  user: { select: { fullName: true } },
+} satisfies Prisma.DocumentSelect;
+
+export async function listDocuments(actor: CurrentUser, filter: { q?: string; category?: DocumentCategory; expiring?: boolean }) {
+  const docs = await prisma.document.findMany({
+    where: documentWhere(actor, filter),
+    select: documentSelect,
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  return docs;
+}
+
+export async function getDocument(actor: CurrentUser, id: string) {
+  const document = await prisma.document.findFirst({
+    where: { id, ...documentWhere(actor, {}) },
+    select: { ...documentSelect, events: { select: { id: true, summary: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
+  });
+  return document;
+}
+
+function documentWhere(actor: CurrentUser, filter: { q?: string; category?: DocumentCategory; expiring?: boolean }): Prisma.DocumentWhereInput {
+  const access: Prisma.DocumentWhereInput = { companyId: actor.companyId };
+  if (!manages(actor)) {
+    access.OR = [{ userId: actor.id }, { userId: null, locationId: actor.locationIds.length ? { in: actor.locationIds } : "___none___" }];
+  } else if (!actor.managesAllLocations) {
+    access.OR = [
+      { locationId: { in: actor.locationIds } },
+      { user: { memberships: { some: { companyId: actor.companyId, locationId: { in: actor.locationIds }, status: "ACTIVE" } } } },
+    ];
+  }
+  if (filter.category) access.category = filter.category;
+  if (filter.q) access.title = { contains: filter.q, mode: "insensitive" };
+  if (filter.expiring) {
+    const until = new Date();
+    until.setUTCDate(until.getUTCDate() + 30);
+    access.expiresOn = { lte: until };
+  }
+  return access;
+}
+
+export async function saveDocumentRecord(actor: CurrentUser, input: { id: string; locationId: string; userId: string; category: DocumentCategory; title: string; fileName: string; storagePath: string; mimeType: string; sizeBytes: number; expiresOn: Date | null }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za prijenos dokumenata.");
+  if (input.locationId) await companyLocation(actor, input.locationId);
+  if (input.userId && input.locationId) await companyEmployee(actor, input.userId, input.locationId);
+  const title = input.title.trim();
+  if (title.length < 2) throw new OpsError("Naziv dokumenta je prekratak.");
+  await prisma.document.create({
+    data: {
+      id: input.id,
+      companyId: actor.companyId,
+      locationId: input.locationId || null,
+      userId: input.userId || null,
+      uploadedById: actor.id,
+      category: input.category,
+      title,
+      fileName: input.fileName,
+      storagePath: input.storagePath,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      expiresOn: input.expiresOn,
+      events: { create: { actorId: actor.id, summary: "Dokument je dodan." } },
+    },
+  });
+  await audit(actor, "DOCUMENT_CREATE", "Document", input.id, `Dokument „${title}” je dodan.`);
+}
+
+export async function updateDocument(actor: CurrentUser, id: string, input: { title: string; expiresOn: Date | null; category: DocumentCategory }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za dokument.");
+  const document = await getDocument(actor, id);
+  if (!document) throw new OpsError("Dokument nije pronađen.");
+  const title = input.title.trim();
+  if (title.length < 2) throw new OpsError("Naziv dokumenta je prekratak.");
+  await prisma.document.update({
+    where: { id: document.id },
+    data: { title, expiresOn: input.expiresOn, category: input.category, events: { create: { actorId: actor.id, summary: "Podaci dokumenta su ažurirani." } } },
+  });
+}
+
+export async function listNotices(actor: CurrentUser) {
+  const where: Prisma.NoticeWhereInput = { companyId: actor.companyId };
+  if (!actor.managesAllLocations) {
+    where.OR = [{ locationId: null }, { locationId: { in: actor.locationIds.length ? actor.locationIds : ["___none___"] } }];
+  }
+  return prisma.notice.findMany({
+    where,
+    select: { id: true, title: true, body: true, createdAt: true, location: { select: { name: true } }, createdBy: { select: { fullName: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+}
+
+export async function createNotice(actor: CurrentUser, input: { title: string; body: string; locationId: string }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za obavijesti.");
+  const title = input.title.trim();
+  const body = input.body.trim();
+  if (title.length < 2 || title.length > 140) throw new OpsError("Naslov mora imati 2 do 140 znakova.");
+  if (body.length < 2 || body.length > 4000) throw new OpsError("Tekst obavijesti nije ispravan.");
+  if (input.locationId) await companyLocation(actor, input.locationId);
+  const notice = await prisma.notice.create({
+    data: {
+      companyId: actor.companyId,
+      locationId: input.locationId || null,
+      createdById: actor.id,
+      title,
+      body,
+    },
+  });
+  await audit(actor, "NOTICE_CREATE", "Notice", notice.id, `Obavijest „${title}” je objavljena.`);
+}
+
+export async function expiringDocumentCount(actor: CurrentUser) {
+  const until = new Date();
+  until.setUTCDate(until.getUTCDate() + 30);
+  return prisma.document.count({ where: { ...documentWhere(actor, {}), expiresOn: { lte: until } } });
+}
+
+async function audit(actor: CurrentUser, action: string, entityType: string, entityId: string, summary: string) {
+  await prisma.auditLog.create({
+    data: { companyId: actor.companyId, actorId: actor.id, action, entityType, entityId, summary },
+  });
+}

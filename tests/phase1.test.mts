@@ -5,6 +5,7 @@ import { AuthSecretError, resolveAuthSecret } from "../lib/auth-secret.ts";
 import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
 import { employeeSchema } from "../lib/employee-input.ts";
 import { centsToEuros, eurosToCents } from "../lib/money.ts";
+import { expiryState, formatMinutes, isAllowedDocument, minutesBetween, mondayOf } from "../lib/ops-rules.ts";
 import { canAssignRole, canEditMember, canManageEmployees, canSeeSalary } from "../lib/permissions.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
 import { decideLockout, PIN_LOCKOUT_MS, PIN_MAX_ATTEMPTS, shouldLockAfterFailure } from "../lib/lockout.ts";
@@ -224,4 +225,16 @@ test("salary is stored in cents and employee input rejects a short PIN", () => {
     }).success,
     false,
   );
+});
+
+test("phase 3 rules cover documents, hours and week start", () => {
+  assert.equal(isAllowedDocument("application/pdf", 1000), true);
+  assert.equal(isAllowedDocument("text/plain", 1000), false);
+  assert.equal(isAllowedDocument("image/png", 5 * 1024 * 1024), false);
+  assert.equal(minutesBetween(new Date("2026-12-16T08:00:00Z"), new Date("2026-12-16T10:30:00Z")), 150);
+  assert.equal(formatMinutes(150), "2 h 30 min");
+  assert.equal(mondayOf("2026-12-16"), "2026-12-14");
+  assert.equal(expiryState(new Date("2026-12-01T00:00:00Z"), new Date("2026-12-16T00:00:00Z")), "expired");
+  assert.equal(expiryState(new Date("2026-12-20T00:00:00Z"), new Date("2026-12-16T00:00:00Z")), "soon");
+  assert.equal(expiryState(null, new Date("2026-12-16T00:00:00Z")), "none");
 });

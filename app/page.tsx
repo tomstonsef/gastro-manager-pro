@@ -16,6 +16,7 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees } from "@/lib/permissions";
+import { expiringDocumentCount } from "@/lib/ops";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -40,9 +41,10 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
-    const [locationCount, employeeCount] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
+      expiringDocumentCount(user),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -92,7 +94,8 @@ export default async function Home() {
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const ready = title === "Zaposlenici" && staff;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : null;
+                const ready = Boolean(href);
                 const body = (
                   <>
                     <div className="module-top">
@@ -106,8 +109,8 @@ export default async function Home() {
                     <div className="module-footer">{ready ? "Otvori modul" : "Modul još nije uključen"}</div>
                   </>
                 );
-                return ready ? (
-                  <Link className="module" href="/employees" key={title}>
+                return href ? (
+                  <Link className="module" href={href} key={title}>
                     {body}
                   </Link>
                 ) : (
@@ -124,13 +127,14 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Zaposlenici, lokacije i podaci tvrtke rade na poslužitelju i vide se samo unutar vaše tvrtke. Rasporedi,
-                  dokumentacija, skladište, financije i operativa još nisu uključeni.
+                  Raspored, sati, zadaci, dokumenti i obavijesti rade na poslužitelju unutar vaše tvrtke. Skladište i
+                  financije još nisu uključeni. HACCP liste, temperature i čišćenje nisu dio zadataka.
+                  {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe u 30 dana ili je već istekao: ${expiringDocuments}.` : ""}
                 </p>
               </div>
             </div>
             <footer>
-              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 2</span>
+              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 3</span>
             </footer>
       </AppShell>
     );
