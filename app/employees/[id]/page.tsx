@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { EmployeeForm } from "@/app/employees/EmployeeForm";
+import { AppShell } from "@/components/AppShell";
+import { StatusCard } from "@/components/StatusCard";
+import { getCurrentUser } from "@/lib/auth";
+import { assignableRoles, formatDateOnly } from "@/lib/employee-input";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
+import { centsToEuros } from "@/lib/money";
+import { canAssignRole, canManageEmployees, canSeeSalary } from "@/lib/permissions";
+import { getEmployee, listAssignableLocations } from "@/lib/staff";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditEmployeePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string }>;
+}) {
+  const { id } = await params;
+  const { saved } = await searchParams;
+  try {
+    const user = await getCurrentUser();
+    if (!user) redirect("/login");
+    if (!canManageEmployees(user.role)) redirect("/");
+    const [employee, locations] = await Promise.all([getEmployee(user, id), listAssignableLocations(user)]);
+    if (!employee) notFound();
+    const locationChoices =
+      employee.locationId && !locations.some((location) => location.id === employee.locationId)
+        ? [...locations, { id: employee.locationId, name: "Trenutna lokacija" }]
+        : locations;
+    const roles = assignableRoles.filter((role) => role === employee.role || canAssignRole(user.role, role));
+    return (
+      <AppShell user={user} active="employees" crumb={employee.fullName}>
+        <div className="eyebrow">ZAPOSLENICI</div>
+        <h1 className="page-title">{employee.fullName}</h1>
+        <p className="lead">
+          <Link href="/employees">Natrag na popis</Link>
+        </p>
+        <EmployeeForm
+          userId={employee.id}
+          saved={saved === "1"}
+          values={{
+            fullName: employee.fullName,
+            email: employee.email,
+            phone: employee.phone,
+            jobTitle: employee.jobTitle,
+            locationId: employee.locationId,
+            role: employee.role,
+            contractType: employee.contractType,
+            startedOn: formatDateOnly(employee.startedOn),
+            endedOn: formatDateOnly(employee.endedOn),
+            salary: centsToEuros(employee.salaryCents),
+            status: employee.status,
+          }}
+          locations={locationChoices}
+          roles={roles}
+          showSalary={canSeeSalary(user.role)}
+        />
+        <section className="history">
+          <h2>Povijest zaposlenja</h2>
+          {employee.events.length === 0 ? (
+            <p className="empty-note">Još nema zabilježenih promjena.</p>
+          ) : (
+            <ul>
+              {employee.events.map((event) => (
+                <li key={event.id}>
+                  <time dateTime={event.createdAt.toISOString()}>
+                    {new Intl.DateTimeFormat("hr-HR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Zagreb" }).format(event.createdAt)}
+                  </time>
+                  <span>{event.summary}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </AppShell>
+    );
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) {
+      logDatabaseError("employees/edit", error);
+      return <StatusCard eyebrow="BAZA PODATAKA" title="Baza nije dostupna." body="Uređivanje zaposlenika treba migraciju faze 2." />;
+    }
+    if (isAuthSecretError(error)) {
+      return <StatusCard eyebrow="KONFIGURACIJA" title="AUTH_SECRET nije ispravan." body="Provjerite tajnu na poslužitelju." />;
+    }
+    throw error;
+  }
+}

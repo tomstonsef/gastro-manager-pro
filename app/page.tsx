@@ -1,23 +1,22 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   Activity,
   CalendarDays,
   ClipboardList,
   CookingPot,
-  LayoutDashboard,
   MapPin,
   Package,
-  Settings,
   ShieldCheck,
   Users,
   Wallet,
 } from "lucide-react";
-import { LogoutButton } from "@/components/LogoutButton";
+import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
+import { canManageEmployees } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -35,74 +34,23 @@ export default async function Home() {
     const user = await getCurrentUser();
     if (!user) redirect("/login");
 
+    const locationWhere = user.managesAllLocations
+      ? { companyId: user.companyId, isActive: true }
+      : { companyId: user.companyId, isActive: true, id: { in: user.locationIds } };
+    const employeeWhere = user.managesAllLocations
+      ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
+      : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
     const [locationCount, employeeCount] = await Promise.all([
-      prisma.location.count({ where: { companyId: user.companyId, isActive: true } }),
-      prisma.user.count({
-        where: { memberships: { some: { companyId: user.companyId, status: "ACTIVE" } } },
-      }),
+      prisma.location.count({ where: locationWhere }),
+      prisma.user.count({ where: employeeWhere }),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
       .toLocaleUpperCase("hr-HR");
 
+    const staff = canManageEmployees(user.role);
     return (
-      <main className="shell">
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-mark">G</div>
-            <div>
-              <strong>GASTRO</strong>
-              <span>MANAGER PRO</span>
-            </div>
-          </div>
-          <div className="workspace-label">RADNI PROSTOR</div>
-          <button className="nav-item active" type="button" aria-current="page">
-            <LayoutDashboard size={18} /> Pregled poslovanja
-          </button>
-          <button className="nav-item" type="button" disabled>
-            <Users size={18} /> Zaposlenici
-          </button>
-          <button className="nav-item" type="button" disabled>
-            <CalendarDays size={18} /> Rasporedi
-          </button>
-          <button className="nav-item" type="button" disabled>
-            <ClipboardList size={18} /> Dokumentacija
-          </button>
-          <button className="nav-item" type="button" disabled>
-            <Package size={18} /> Skladište
-          </button>
-          <button className="nav-item" type="button" disabled>
-            <Wallet size={18} /> Financije
-          </button>
-          <div className="sidebar-bottom">
-            <button className="nav-item" type="button" disabled>
-              <Settings size={18} /> Postavke
-            </button>
-            <LogoutButton />
-            <div className="profile">
-              <div className="avatar">{initials(user.fullName)}</div>
-              <div>
-                <strong>{user.fullName}</strong>
-                <span>
-                  {ROLE_LABELS[user.role]}
-                  {user.locationName ? ` · ${user.locationName}` : ""}
-                </span>
-              </div>
-            </div>
-          </div>
-        </aside>
-        <section className="content">
-          <header className="topbar">
-            <div className="crumb">
-              {user.companyName} <span>/</span> Pregled
-            </div>
-            <div className="top-actions">
-              <span className="language">HR</span>
-              <LogoutButton variant="text" />
-              <div className="avatar small">{initials(user.fullName)}</div>
-            </div>
-          </header>
-          <div className="page">
+      <AppShell user={user} active="home" crumb="Pregled">
             <div className="welcome">
               <div>
                 <div className="eyebrow">
@@ -143,19 +91,31 @@ export default async function Home() {
               <span className="module-count">6 MODULA</span>
             </div>
             <div className="modules">
-              {modules.map(({ icon: Icon, title, description }) => (
-                <article className="module" key={title}>
-                  <div className="module-top">
-                    <div className="module-icon">
-                      <Icon size={20} />
+              {modules.map(({ icon: Icon, title, description }) => {
+                const ready = title === "Zaposlenici" && staff;
+                const body = (
+                  <>
+                    <div className="module-top">
+                      <div className="module-icon">
+                        <Icon size={20} />
+                      </div>
+                      <span className={ready ? "tag ready" : "tag"}>{ready ? "Aktivno" : "U pripremi"}</span>
                     </div>
-                    <span className="tag">U pripremi</span>
-                  </div>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                  <div className="module-footer">Modul još nije uključen</div>
-                </article>
-              ))}
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                    <div className="module-footer">{ready ? "Otvori modul" : "Modul još nije uključen"}</div>
+                  </>
+                );
+                return ready ? (
+                  <Link className="module" href="/employees" key={title}>
+                    {body}
+                  </Link>
+                ) : (
+                  <article className="module" key={title}>
+                    {body}
+                  </article>
+                );
+              })}
             </div>
             <div className="notice">
               <div className="notice-icon">
@@ -164,18 +124,15 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  PIN, uloge i podaci ove tvrtke provjeravaju se na serveru. Rasporedi, dokumentacija, skladište,
-                  financije i operativa još nisu uključeni — kartice iznad nisu stvarni moduli i ne prikazuju izmišljene
-                  brojke.
+                  Zaposlenici, lokacije i podaci tvrtke rade na poslužitelju i vide se samo unutar vaše tvrtke. Rasporedi,
+                  dokumentacija, skladište, financije i operativa još nisu uključeni.
                 </p>
               </div>
             </div>
             <footer>
-              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 1</span>
+              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 2</span>
             </footer>
-          </div>
-        </section>
-      </main>
+      </AppShell>
     );
   } catch (error) {
     if (isDatabaseUnavailable(error)) {

@@ -6,6 +6,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { ACTIVITY_TOUCH_MS, IDLE_TIMEOUT_MS, SESSION_TTL_MS } from "@/lib/lockout";
+import { canManageCompany } from "@/lib/permissions";
 import { highestRole } from "@/lib/roles";
 
 const COOKIE = "gmp_session";
@@ -96,6 +97,8 @@ export type CurrentUser = {
   companyId: string;
   companyName: string;
   locationName: string | null;
+  locationIds: string[];
+  managesAllLocations: boolean;
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
@@ -112,6 +115,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
         select: {
           role: true,
           companyId: true,
+          locationId: true,
           company: { select: { name: true } },
           location: { select: { name: true } },
         },
@@ -122,6 +126,13 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const role = highestRole(user.memberships.map((membership) => membership.role));
   const primary = user.memberships.find((membership) => membership.role === role) ?? user.memberships[0];
   if (!primary) return null;
+  const sameCompany = user.memberships.filter((membership) => membership.companyId === primary.companyId);
+  const managesAllLocations = canManageCompany(role);
+  const locationIds = managesAllLocations
+    ? []
+    : sameCompany.flatMap((membership) =>
+        membership.role === "MANAGER" && membership.locationId ? [membership.locationId] : [],
+      );
   return {
     id: user.id,
     fullName: user.fullName,
@@ -130,5 +141,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     companyId: primary.companyId,
     companyName: primary.company.name,
     locationName: primary.location?.name ?? null,
+    locationIds,
+    managesAllLocations,
   };
 }
