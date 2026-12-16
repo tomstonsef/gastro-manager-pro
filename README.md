@@ -70,7 +70,7 @@ Izravni host `db.wbvyiftywyodhearzmae.supabase.co` često je samo IPv6. Session 
 
 Posebne znakove u lozinci treba URL-enkodirati.
 
-Migracija `prisma/migrations/20261215233000_init` je početna shema, uključujući zaključavanje PIN-a i evidenciju prijava. Na praznoj bazi:
+Migracija `prisma/migrations/20261215233000_init` je početna shema, uključujući zaključavanje PIN-a i evidenciju prijava. `20261216204300_enable_rls` uključuje RLS na svim tablicama u `public`, uključujući `_prisma_migrations`, bez policyja i bez FORCE. `npx prisma migrate deploy` primjenjuje obje. Na praznoj bazi:
 
 ```bash
 npx prisma migrate deploy
