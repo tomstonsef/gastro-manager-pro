@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession, sessionCookie } from "@/lib/auth";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { countRecentFailures, recordAttempt } from "@/lib/attempts";
-import { isAuthSecretError, isDatabaseUnavailable, safeErrorLog } from "@/lib/errors";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError, safeErrorLog } from "@/lib/errors";
 import { clientIp, hashIp } from "@/lib/ip";
 import {
   decideLockout,
@@ -142,6 +142,7 @@ export async function POST(request: Request) {
       );
     }
     if (isDatabaseUnavailable(error)) {
+      logDatabaseError("api/auth/pin", error);
       return NextResponse.json({ error: "Baza podataka trenutno nije dostupna." }, { status: 503 });
     }
     return NextResponse.json({ error: "Prijava trenutno nije dostupna." }, { status: 500 });

@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { AuthSecretError } from "@/lib/auth-secret";
 
+export { databaseErrorFields, logDatabaseError, redactConnectionStrings } from "@/lib/db-log";
+
 const CONNECTION_CODES = new Set(["P1000", "P1001", "P1002", "P1017"]);
 
 export function isDatabaseUnavailable(error: unknown): boolean {

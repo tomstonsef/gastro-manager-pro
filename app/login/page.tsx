@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { StatusCard } from "@/components/StatusCard";
 import { LoginForm } from "./LoginForm";
 import { getCurrentUser } from "@/lib/auth";
-import { isAuthSecretError, isDatabaseUnavailable } from "@/lib/errors";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { highestRole, ROLE_LABELS } from "@/lib/roles";
 
@@ -107,6 +107,7 @@ export default async function LoginPage({
     );
   } catch (error) {
     if (isDatabaseUnavailable(error)) {
+      logDatabaseError("login", error);
       return (
         <StatusCard
           eyebrow="BAZA PODATAKA"

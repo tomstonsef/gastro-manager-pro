@@ -1,5 +1,5 @@
 import { StatusCard } from "@/components/StatusCard";
-import { isAuthSecretError, isDatabaseUnavailable } from "@/lib/errors";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { setupTokenStatus } from "@/lib/setup-token";
 import SetupForm from "./SetupForm";
@@ -32,6 +32,7 @@ export default async function SetupPage() {
     }
   } catch (error) {
     if (isDatabaseUnavailable(error)) {
+      logDatabaseError("setup", error);
       return (
         <StatusCard
           eyebrow="BAZA PODATAKA"
