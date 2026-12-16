@@ -32,3 +32,15 @@ export function canEditMember(actor: UserRole, target: UserRole): boolean {
   if (actor === "ADMIN") return target !== "OWNER";
   return RANK[actor] >= RANK[target];
 }
+
+export function canManageWorkHours(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canEditWorkLog(
+  actor: { id: string; role: UserRole },
+  entry: { userId: string; status: "DRAFT" | "SUBMITTED" | "APPROVED" },
+): boolean {
+  if (canManageWorkHours(actor.role)) return true;
+  return actor.id === entry.userId && entry.status !== "APPROVED";
+}

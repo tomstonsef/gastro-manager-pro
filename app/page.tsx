@@ -20,9 +20,15 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-const modules = [
-  { icon: Users, title: "Zaposlenici", description: "Osoblje, PIN pristup i ovlasti" },
-  { icon: CalendarDays, title: "Rasporedi", description: "Smjene, dostupnost i radni sati" },
+const modules: {
+  icon: typeof Users;
+  title: string;
+  description: string;
+  href?: string;
+  staffOnly?: boolean;
+}[] = [
+  { icon: Users, title: "Zaposlenici", description: "Osoblje, PIN pristup i ovlasti", href: "/employees", staffOnly: true },
+  { icon: CalendarDays, title: "Radni sati", description: "Zajednička evidencija sati i odsutnosti", href: "/hours" },
   { icon: ClipboardList, title: "Dokumentacija", description: "Ugovori, potvrde i atesti" },
   { icon: Package, title: "Skladište", description: "Zalihe, inventure i normativi" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
@@ -76,10 +82,10 @@ export default async function Home() {
                 </small>
               </div>
               <div className="stat">
-                <span>AKTIVNE SMJENE</span>
+                <span>RADNI SATI</span>
                 <strong>—</strong>
                 <small>
-                  <Activity size={14} /> Evidencija još nije aktivna
+                  <Activity size={14} /> Evidencija tima je uključena
                 </small>
               </div>
             </div>
@@ -91,8 +97,8 @@ export default async function Home() {
               <span className="module-count">6 MODULA</span>
             </div>
             <div className="modules">
-              {modules.map(({ icon: Icon, title, description }) => {
-                const ready = title === "Zaposlenici" && staff;
+              {modules.map(({ icon: Icon, title, description, href, staffOnly }) => {
+                const ready = Boolean(href) && (!staffOnly || staff);
                 const body = (
                   <>
                     <div className="module-top">
@@ -106,8 +112,8 @@ export default async function Home() {
                     <div className="module-footer">{ready ? "Otvori modul" : "Modul još nije uključen"}</div>
                   </>
                 );
-                return ready ? (
-                  <Link className="module" href="/employees" key={title}>
+                return ready && href ? (
+                  <Link className="module" href={href} key={title}>
                     {body}
                   </Link>
                 ) : (
@@ -124,8 +130,8 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Zaposlenici, lokacije i podaci tvrtke rade na poslužitelju i vide se samo unutar vaše tvrtke. Rasporedi,
-                  dokumentacija, skladište, financije i operativa još nisu uključeni.
+                  Zaposlenici, lokacije, podaci tvrtke i evidencija radnih sati rade na poslužitelju i vide se samo unutar
+                  vaše tvrtke. Dokumentacija, skladište, financije i operativa još nisu uključeni.
                 </p>
               </div>
             </div>

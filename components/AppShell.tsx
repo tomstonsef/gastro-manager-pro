@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { ClipboardList, Clock, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
 import { canManageCompany, canManageEmployees } from "@/lib/permissions";
@@ -10,10 +10,12 @@ export function AppShell({
   user,
   active,
   crumb,
+  wide = false,
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company";
+  active: "home" | "employees" | "locations" | "company" | "hours";
+  wide?: boolean;
   crumb: string;
   children: ReactNode;
 }) {
@@ -45,9 +47,9 @@ export function AppShell({
         <Link className={active === "locations" ? "nav-item active" : "nav-item"} href="/locations">
           <MapPin size={18} /> Lokacije
         </Link>
-        <button className="nav-item" type="button" disabled>
-          <CalendarDays size={18} /> Rasporedi
-        </button>
+        <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours" aria-current={active === "hours" ? "page" : undefined}>
+          <Clock size={18} /> Radni sati
+        </Link>
         <button className="nav-item" type="button" disabled>
           <ClipboardList size={18} /> Dokumentacija
         </button>
@@ -93,11 +95,12 @@ export function AppShell({
         </header>
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
+          <Link href="/hours">Radni sati</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/locations">Lokacije</Link>
           {company ? <Link href="/company">Tvrtka</Link> : null}
         </nav>
-        <div className="page">{children}</div>
+        <div className={wide ? "page page-wide" : "page"}>{children}</div>
       </section>
     </main>
   );

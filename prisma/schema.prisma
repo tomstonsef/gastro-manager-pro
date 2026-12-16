@@ -49,6 +49,7 @@ model Company {
   memberships       Membership[]
   employmentEvents  EmploymentEvent[]
   auditLogs         AuditLog[]
+  workLogs          WorkLog[]
 }
 
 model Location {
@@ -61,6 +62,7 @@ model Location {
   updatedAt   DateTime     @updatedAt
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   memberships Membership[]
+  workLogs    WorkLog[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -89,6 +91,7 @@ model User {
   employmentEvents  EmploymentEvent[] @relation("SubjectEvents")
   authoredEvents    EmploymentEvent[] @relation("ActorEvents")
   auditLogs         AuditLog[]        @relation("AuditActor")
+  workLogs          WorkLog[]
 }
 
 model Membership {
@@ -162,4 +165,36 @@ model AuditLog {
   actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([companyId, createdAt])
+}
+
+enum WorkLogStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+}
+
+model WorkLog {
+  id           String        @id @default(cuid())
+  companyId    String
+  userId       String
+  locationId   String?
+  workDate     DateTime      @db.Date
+  startTime    String?
+  endTime      String?
+  breakMinutes Int           @default(0)
+  /// Hours after the break. An absence code without times is 0.
+  hours        Decimal       @default(0) @db.Decimal(5, 2)
+  note         String?
+  /// Optional code: R regular, GO annual leave, BO sick leave, SD day off, BL public holiday.
+  shiftCode    String?
+  status       WorkLogStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location     Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, userId, workDate])
+  @@index([companyId, workDate])
+  @@index([userId, workDate])
 }
