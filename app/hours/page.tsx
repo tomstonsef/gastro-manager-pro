@@ -1,66 +1,110 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ClockForm, ManualTimeForm } from "@/app/hours/HoursForms";
+import { HoursBoard } from "@/app/hours/HoursBoard";
 import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
+import { loadAttendance } from "@/lib/hours";
+import {
+  addDays,
+  enumerateDays,
+  formatMonthTitle,
+  formatRangeLabel,
+  parseISODate,
+  viewRange,
+  zagrebToday,
+  type HoursView,
+} from "@/lib/hours-view";
 import { centsToEuros } from "@/lib/money";
-import { listTimeEntries, locationsFor, openClock, peopleForLocation, salaryByLocation, summarizeHours } from "@/lib/ops";
-import { addIsoDays, formatMinutes, mondayOf, zagrebTime } from "@/lib/ops-rules";
+import { locationsFor, openClock, peopleForLocation, salaryByLocation } from "@/lib/ops";
+import { formatMinutes, zagrebTime } from "@/lib/ops-rules";
 import { canManageEmployees, canSeeSalary } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-function zagrebToday() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-
-export default async function HoursPage() {
+export default async function HoursPage({ searchParams }: { searchParams: Promise<{ view?: string; anchor?: string }> }) {
+  const params = await searchParams;
   try {
     const user = await getCurrentUser();
     if (!user) redirect("/login");
-    const start = mondayOf(zagrebToday());
-    const from = new Date(`${start}T00:00:00.000Z`);
-    const to = new Date(`${addIsoDays(start, 7)}T00:00:00.000Z`);
+    const today = zagrebToday();
+    const view: HoursView = params.view === "month" ? "month" : "biweekly";
+    const anchor = params.anchor && parseISODate(params.anchor) ? params.anchor : today;
+    const range = viewRange(view, anchor);
+    const cursor = today >= range.from && today <= range.to ? today : range.from;
     const manager = canManageEmployees(user.role);
-    const [entries, clock, locations, people, salaries] = await Promise.all([
-      listTimeEntries(user, from, to),
+    const [attendance, clock, locations, people, salaries] = await Promise.all([
+      loadAttendance(user, range.from, range.to),
       openClock(user),
       locationsFor(user),
       manager ? peopleForLocation(user) : Promise.resolve([]),
       salaryByLocation(user),
     ]);
-    const summary = summarizeHours(entries);
+    const label = view === "month" ? formatMonthTitle(range.from) : formatRangeLabel(range.from, range.to);
+    const prevAnchor = view === "month" ? addDays(range.from, -1) : addDays(range.from, -14);
+    const nextAnchor = view === "month" ? addDays(range.to, 1) : addDays(range.from, 14);
+    const byUser = rollup(attendance.logs);
+
     return (
       <AppShell user={user} active="hours" crumb="Radni sati">
         <div className="eyebrow">RADNI SATI</div>
-        <h1 className="page-title">Ovaj tjedan</h1>
-        <p className="lead">Dolazak, odlazak i prekovremeni sati. <Link href={`/api/hours/export?from=${start}&to=${addIsoDays(start, 6)}`}>Izvoz CSV</Link></p>
+        <h1 className="page-title">Zajednička tablica evidencije</h1>
+        <p className="lead">
+          {view === "month"
+            ? "Svi dani odabranog mjeseca i zbroj sati po zaposleniku."
+            : "Prikaz ide po dva tjedna, od ponedjeljka do nedjelje."}{" "}
+          <Link href={`/api/hours/export?from=${range.from}&to=${range.to}`}>Izvoz CSV</Link>
+        </p>
         {clock ? <p className="form-ok">Dolazak je otvoren od {zagrebTime(clock.startedAt)} ({clock.location.name}).</p> : null}
         <ClockForm locations={locations} open={Boolean(clock)} />
         {manager ? <ManualTimeForm locations={locations} people={people} /> : null}
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead><tr><th>Zaposlenik</th><th>Lokacija</th><th>Vrsta</th><th>Vrijeme</th><th>Trajanje</th></tr></thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{entry.user.fullName}</td>
-                  <td>{entry.location.name}</td>
-                  <td>{entry.kind === "OVERTIME" ? "Prekovremeno" : "Dolazak"}</td>
-                  <td>{zagrebTime(entry.startedAt)}{entry.endedAt ? `–${zagrebTime(entry.endedAt)}` : " · traje"}</td>
-                  <td>{entry.endedAt ? formatMinutes(Math.round((entry.endedAt.getTime() - entry.startedAt.getTime()) / 60000)) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="hours-toolbar">
+          <div className="view-toggle" role="group" aria-label="Vrsta prikaza">
+            <Link href={hoursHref("biweekly", cursor)} aria-current={view === "biweekly" ? "page" : undefined}>Dvotjedni prikaz</Link>
+            <Link href={hoursHref("month", cursor)} aria-current={view === "month" ? "page" : undefined}>Mjesečni prikaz</Link>
+          </div>
+          <div className="hours-period">
+            <strong>{label}</strong>
+            <span>{view === "month" ? "Cijeli mjesec" : "14 dana"}</span>
+          </div>
+          <nav className="hours-nav" aria-label="Kretanje po razdoblju">
+            <Link href={hoursHref(view, prevAnchor)}>{view === "month" ? "← Prethodni mjesec" : "← Prethodna 2 tjedna"}</Link>
+            <Link className="is-today" href={hoursHref(view, today)}>Danas</Link>
+            <Link href={hoursHref(view, nextAnchor)}>{view === "month" ? "Sljedeći mjesec →" : "Sljedeća 2 tjedna →"}</Link>
+          </nav>
         </div>
+        <ul className="hours-legend">
+          <li><span className="swatch weekend" /> Vikend</li>
+          <li><span className="swatch holiday" /> Blagdan</li>
+          <li><span className="swatch today" /> Danas</li>
+          <li>GO godišnji</li>
+          <li>BO bolovanje</li>
+          <li>SD slobodan dan</li>
+        </ul>
+        <p className="hours-scope">
+          {manager
+            ? "Kliknite ćeliju bilo kojeg zaposlenika da upišete, izmijenite ili obrišete taj dan."
+            : "Kliknite dan u svom redu da upišete ili izmijenite svoje sate."}
+        </p>
+        <HoursBoard
+          view={view}
+          days={enumerateDays(range.from, range.to, today)}
+          employees={attendance.employees}
+          logs={attendance.logs}
+          marks={attendance.marks}
+          locations={locations}
+          currentUserId={user.id}
+          canManage={manager}
+          periodLabel={label}
+        />
         <section className="history">
           <h2>Sati po zaposleniku</h2>
           <ul>
-            {summary.byUser.map((row) => <li key={row.name}><span>{row.name}: rad {formatMinutes(row.clock)}, prekovremeno {formatMinutes(row.overtime)}</span></li>)}
-            {summary.byLocation.map((row) => <li key={row.name}><span>{row.name}: rad {formatMinutes(row.clock)}, prekovremeno {formatMinutes(row.overtime)}</span></li>)}
+            {byUser.map((row) => (
+              <li key={row.name}><span>{row.name}: rad {formatMinutes(row.clock)}, prekovremeno {formatMinutes(row.overtime)}</span></li>
+            ))}
           </ul>
         </section>
         {canSeeSalary(user.role) ? (
@@ -82,4 +126,19 @@ export default async function HoursPage() {
     }
     throw error;
   }
+}
+
+function hoursHref(view: HoursView, anchor: string) {
+  return `/hours?${new URLSearchParams({ view, anchor }).toString()}`;
+}
+
+function rollup(logs: { employeeName: string; kind: "CLOCK" | "OVERTIME"; minutes: number }[]) {
+  const rows = new Map<string, { name: string; clock: number; overtime: number }>();
+  for (const log of logs) {
+    const row = rows.get(log.employeeName) ?? { name: log.employeeName, clock: 0, overtime: 0 };
+    if (log.kind === "OVERTIME") row.overtime += log.minutes;
+    else row.clock += log.minutes;
+    rows.set(log.employeeName, row);
+  }
+  return [...rows.values()];
 }

@@ -40,3 +40,9 @@ export function canEditMember(actor: UserRole, target: UserRole): boolean {
   if (actor === "ADMIN") return target !== "OWNER";
   return RANK[actor] >= RANK[target];
 }
+
+/** TimeEntry has no approval column, so an employee may delete every entry that belongs to them. */
+export function canDeleteTimeEntry(actor: { id: string; role: UserRole }, entry: { userId: string }): boolean {
+  if (canManageEmployees(actor.role)) return true;
+  return actor.id === entry.userId;
+}

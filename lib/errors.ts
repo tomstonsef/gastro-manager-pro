@@ -4,6 +4,7 @@ import { AuthSecretError } from "@/lib/auth-secret";
 export { databaseErrorFields, logDatabaseError, redactConnectionStrings } from "@/lib/db-log";
 
 const CONNECTION_CODES = new Set(["P1000", "P1001", "P1002", "P1017"]);
+const MISSING_SCHEMA_CODES = new Set(["P2021", "P2022"]);
 
 export function isDatabaseUnavailable(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientInitializationError) return true;
@@ -13,6 +14,10 @@ export function isDatabaseUnavailable(error: unknown): boolean {
 
 export function isAuthSecretError(error: unknown): boolean {
   return error instanceof AuthSecretError;
+}
+
+export function isMissingRelation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && MISSING_SCHEMA_CODES.has(error.code);
 }
 
 export function safeErrorLog(error: unknown): string {

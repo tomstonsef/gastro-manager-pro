@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentCategory, Prisma, ShiftKind, TaskStatus, TimeEntryKind } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
-import { canManageEmployees, canSeeSalary } from "@/lib/permissions";
+import { canDeleteTimeEntry, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { parseDateOnly } from "@/lib/employee-input";
 import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
@@ -241,6 +241,85 @@ export async function addTimeEntry(actor: CurrentUser, input: { userId: string; 
       note: input.note || null,
     },
   });
+}
+
+const timeEntrySelect = {
+  id: true,
+  userId: true,
+  locationId: true,
+  kind: true,
+  startedAt: true,
+  endedAt: true,
+  note: true,
+  user: { select: { fullName: true } },
+  location: { select: { name: true } },
+} satisfies Prisma.TimeEntrySelect;
+
+export async function saveGridTimeEntry(
+  actor: CurrentUser,
+  input: { id?: string; userId: string; locationId: string; kind: TimeEntryKind; startedAt: Date; endedAt: Date; note: string },
+) {
+  if (input.endedAt <= input.startedAt) throw new OpsError("Odlazak mora biti nakon dolaska.");
+  const userId = manages(actor) ? input.userId : actor.id;
+  if (userId !== input.userId && !manages(actor)) throw new OpsError("Možete upisivati samo vlastite sate.");
+  if (!manages(actor) && input.userId !== actor.id) throw new OpsError("Možete upisivati samo vlastite sate.");
+  await companyLocation(actor, input.locationId);
+  await companyEmployee(actor, userId, input.locationId);
+  if (!input.id) {
+    return prisma.timeEntry.create({
+      data: {
+        companyId: actor.companyId,
+        userId,
+        locationId: input.locationId,
+        kind: input.kind,
+        startedAt: input.startedAt,
+        endedAt: input.endedAt,
+        note: input.note || null,
+      },
+      select: timeEntrySelect,
+    });
+  }
+  const existing = await prisma.timeEntry.findFirst({
+    where: { id: input.id, companyId: actor.companyId },
+    select: { id: true, userId: true },
+  });
+  if (!existing) throw new OpsError("Evidencija nije pronađena.");
+  if (!canDeleteTimeEntry(actor, existing)) throw new OpsError("Možete uređivati samo vlastitu evidenciju.");
+  if (existing.userId !== userId) throw new OpsError("Zaposlenika na zapisu nije moguće promijeniti.");
+  return prisma.timeEntry.update({
+    where: { id: existing.id },
+    data: {
+      locationId: input.locationId,
+      kind: input.kind,
+      startedAt: input.startedAt,
+      endedAt: input.endedAt,
+      note: input.note || null,
+    },
+    select: timeEntrySelect,
+  });
+}
+
+export async function deleteTimeEntry(actor: CurrentUser, id: string) {
+  const existing = await prisma.timeEntry.findFirst({
+    where: { id, companyId: actor.companyId },
+    select: { id: true, userId: true, startedAt: true, user: { select: { fullName: true } } },
+  });
+  if (!existing) throw new OpsError("Evidencija nije pronađena.");
+  if (!canDeleteTimeEntry(actor, existing)) throw new OpsError("Možete brisati samo vlastitu evidenciju.");
+  const summary = `Obrisana evidencija sati: ${existing.user.fullName}, ${zagrebDay(existing.startedAt)}.`;
+  await prisma.$transaction([
+    prisma.timeEntry.delete({ where: { id: existing.id } }),
+    prisma.auditLog.create({
+      data: {
+        companyId: actor.companyId,
+        actorId: actor.id,
+        action: "TIME_ENTRY_DELETE",
+        entityType: "TimeEntry",
+        entityId: existing.id,
+        summary,
+      },
+    }),
+  ]);
 }
 
 export function summarizeHours(entries: { kind: TimeEntryKind; startedAt: Date; endedAt: Date | null; user: { id: string; fullName: string }; location: { id: string; name: string } }[]) {
