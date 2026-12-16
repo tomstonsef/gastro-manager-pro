@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "finance";
   crumb: string;
   children: ReactNode;
 }) {
@@ -60,9 +60,9 @@ export function AppShell({
         <Link className={active === "inventory" ? "nav-item active" : "nav-item"} href="/inventory">
           <Package size={18} /> Skladište
         </Link>
-        <button className="nav-item" type="button" disabled>
+        <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
-        </button>
+        </Link>
         <div className="sidebar-bottom">
           {company ? (
             <Link className={active === "company" ? "nav-item active" : "nav-item"} href="/company">
@@ -107,6 +107,7 @@ export function AppShell({
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
           <Link href="/inventory">Skladište</Link>
+          <Link href="/finance">Financije</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>
           <Link href="/hours">Sati</Link>

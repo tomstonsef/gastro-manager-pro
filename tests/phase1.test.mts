@@ -6,9 +6,10 @@ import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
 import { employeeSchema } from "../lib/employee-input.ts";
 import { centsToEuros, eurosToCents } from "../lib/money.ts";
 import { logoSrc, normalizeAccent, normalizeLogoKey } from "../lib/brand.ts";
-import { applyDelta, isLowStock, isOib, movementDelta, parseQuantity, stocktakeDelta } from "../lib/inventory-rules.ts";
-import { canManageInventory } from "../lib/permissions.ts";
-import { expiryState, formatMinutes, isAllowedDocument, minutesBetween, mondayOf } from "../lib/ops-rules.ts";
+import { categoryMatchesKind, summarizeMonth } from "../lib/finance-rules.ts";
+import { applyDelta, isLowStock, isOib, movementDelta, normalizeCategory, parseQuantity, REMARIS_GROUPS, stocktakeDelta } from "../lib/inventory-rules.ts";
+import { canManageFinance, canManageInventory } from "../lib/permissions.ts";
+import { daysUntilExpiry, expiryState, formatMinutes, isAllowedDocument, minutesBetween, mondayOf, sanitaryLabel } from "../lib/ops-rules.ts";
 import { canAssignRole, canEditMember, canManageEmployees, canSeeSalary } from "../lib/permissions.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
 import { decideLockout, PIN_LOCKOUT_MS, PIN_MAX_ATTEMPTS, shouldLockAfterFailure } from "../lib/lockout.ts";
@@ -268,4 +269,39 @@ test("inventory math keeps stock non-negative and flags the minimum", () => {
   assert.equal(isOib(""), true);
   assert.equal(isOib("12345678901"), true);
   assert.equal(isOib("123"), false);
+  assert.equal(REMARIS_GROUPS.length, 19);
+  assert.equal(REMARIS_GROUPS.includes("Napitci"), true);
+  assert.equal(REMARIS_GROUPS.includes("matcha kg"), true);
+  assert.equal(normalizeCategory("povrće konz."), "povrće konz.");
+  assert.equal(normalizeCategory("Ulja"), "Ulja");
+  assert.equal(normalizeCategory("a"), null);
+});
+
+test("finance totals, overdue bills and the 30-day sanitary window", () => {
+  assert.equal(canManageFinance("EMPLOYEE"), false);
+  assert.equal(canManageFinance("MANAGER"), true);
+  assert.equal(canManageFinance("OWNER"), true);
+  assert.equal(categoryMatchesKind("EXPENSE", "NAJAM"), true);
+  assert.equal(categoryMatchesKind("INCOME", "NAJAM"), false);
+  assert.equal(categoryMatchesKind("INCOME", "PRIHOD_WOLT"), true);
+  const summary = summarizeMonth([
+    { kind: "INCOME", category: "PRIHOD_KASA", amountCents: 10000, paymentStatus: "PAID", dueDate: null },
+    { kind: "EXPENSE", category: "NAJAM", amountCents: 4000, paymentStatus: "UNPAID", dueDate: "2026-12-01" },
+    { kind: "EXPENSE", category: "REZIJE", amountCents: 1500, paymentStatus: "UNPAID", dueDate: "2026-12-31" },
+  ], "2026-12-16");
+  assert.equal(summary.income, 10000);
+  assert.equal(summary.expense, 5500);
+  assert.equal(summary.net, 4500);
+  assert.equal(summary.unpaidCount, 2);
+  assert.equal(summary.unpaidTotal, 5500);
+  assert.equal(summary.overdueCount, 1);
+  assert.equal(summary.overdueTotal, 4000);
+  assert.equal(summary.byCategory.NAJAM, -4000);
+  const now = new Date("2026-12-16T12:00:00Z");
+  assert.equal(daysUntilExpiry(new Date("2027-01-15T00:00:00Z"), now), 30);
+  assert.equal(expiryState(new Date("2027-01-15T00:00:00Z"), now), "soon");
+  assert.equal(expiryState(new Date("2027-01-16T00:00:00Z"), now), "none");
+  assert.match(sanitaryLabel(new Date("2026-12-20T00:00:00Z"), now).text, /Istječe za 4 dana/);
+  assert.equal(sanitaryLabel(new Date("2026-12-01T00:00:00Z"), now).tone, "expired");
+  assert.equal(sanitaryLabel(null, now).text, "Nije unesena");
 });

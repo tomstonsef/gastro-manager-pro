@@ -1,4 +1,32 @@
 export const UNITS = ["kg", "l", "kom", "pak"] as const;
+
+export const REMARIS_GROUPS = [
+  "Napitci",
+  "Kave",
+  "Sokovi",
+  "Mineralne",
+  "Pivo",
+  "Vino",
+  "Pjenušci",
+  "Domaća žestoka",
+  "Strana žestoka",
+  "Ostalo",
+  "Kruh i mlijeko",
+  "Osnovne namirnice",
+  "Meso",
+  "Povrće",
+  "Riba",
+  "Voće",
+  "Trgovačka roba",
+  "povrće konz.",
+  "matcha kg",
+] as const;
+
+export function normalizeCategory(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed.length < 2 || trimmed.length > 80) return null;
+  return trimmed;
+}
 export const MOVEMENT_KINDS = ["IN", "OUT", "WASTE", "ADJUSTMENT"] as const;
 
 export type MovementKindName = (typeof MOVEMENT_KINDS)[number];

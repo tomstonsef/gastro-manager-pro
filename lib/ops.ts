@@ -3,7 +3,8 @@ import type { DocumentCategory, Prisma, ShiftKind, TaskStatus, TimeEntryKind } f
 import type { CurrentUser } from "@/lib/auth";
 import { canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { minutesBetween } from "@/lib/ops-rules";
+import { parseDateOnly } from "@/lib/employee-input";
+import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 export class OpsError extends Error {
   constructor(message: string) {
@@ -349,12 +350,17 @@ const documentSelect = {
   sizeBytes: true,
   category: true,
   expiresOn: true,
+  issueDate: true,
+  documentNumber: true,
+  notes: true,
   createdAt: true,
   locationId: true,
   userId: true,
+  supplierId: true,
   storagePath: true,
   location: { select: { name: true } },
   user: { select: { fullName: true } },
+  supplier: { select: { name: true } },
 } satisfies Prisma.DocumentSelect;
 
 export async function listDocuments(actor: CurrentUser, filter: { q?: string; category?: DocumentCategory; expiring?: boolean }) {
@@ -388,17 +394,32 @@ function documentWhere(actor: CurrentUser, filter: { q?: string; category?: Docu
   if (filter.category) access.category = filter.category;
   if (filter.q) access.title = { contains: filter.q, mode: "insensitive" };
   if (filter.expiring) {
-    const until = new Date();
-    until.setUTCDate(until.getUTCDate() + 30);
-    access.expiresOn = { lte: until };
+    const until = parseDateOnly(addIsoDays(zagrebDay(new Date()), EXPIRY_WARNING_DAYS));
+    if (until) access.expiresOn = { lte: until };
   }
   return access;
 }
 
-export async function saveDocumentRecord(actor: CurrentUser, input: { id: string; locationId: string; userId: string; category: DocumentCategory; title: string; fileName: string; storagePath: string; mimeType: string; sizeBytes: number; expiresOn: Date | null }) {
-  if (!manages(actor)) throw new OpsError("Nemate ovlast za prijenos dokumenata.");
+async function assertDocumentLinks(actor: CurrentUser, input: { locationId: string; userId: string; supplierId: string }) {
   if (input.locationId) await companyLocation(actor, input.locationId);
   if (input.userId && input.locationId) await companyEmployee(actor, input.userId, input.locationId);
+  else if (input.userId) {
+    const membership = await prisma.membership.findFirst({
+      where: { userId: input.userId, companyId: actor.companyId },
+      select: { locationId: true },
+    });
+    if (!membership) throw new OpsError("Zaposlenik nije u ovoj tvrtki.");
+    if (membership.locationId) locationGuard(actor, membership.locationId);
+  }
+  if (input.supplierId) {
+    const supplier = await prisma.supplier.findFirst({ where: { id: input.supplierId, companyId: actor.companyId }, select: { id: true } });
+    if (!supplier) throw new OpsError("Dobavljač nije pronađen.");
+  }
+}
+
+export async function saveDocumentRecord(actor: CurrentUser, input: { id: string; locationId: string; userId: string; supplierId: string; category: DocumentCategory; title: string; fileName: string | null; storagePath: string | null; mimeType: string | null; sizeBytes: number | null; documentNumber: string; issueDate: Date | null; expiresOn: Date | null; notes: string }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za prijenos dokumenata.");
+  await assertDocumentLinks(actor, input);
   const title = input.title.trim();
   if (title.length < 2) throw new OpsError("Naziv dokumenta je prekratak.");
   await prisma.document.create({
@@ -407,6 +428,7 @@ export async function saveDocumentRecord(actor: CurrentUser, input: { id: string
       companyId: actor.companyId,
       locationId: input.locationId || null,
       userId: input.userId || null,
+      supplierId: input.supplierId || null,
       uploadedById: actor.id,
       category: input.category,
       title,
@@ -414,23 +436,119 @@ export async function saveDocumentRecord(actor: CurrentUser, input: { id: string
       storagePath: input.storagePath,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
+      documentNumber: input.documentNumber.trim() || null,
+      issueDate: input.issueDate,
       expiresOn: input.expiresOn,
+      notes: input.notes.trim() || null,
       events: { create: { actorId: actor.id, summary: "Dokument je dodan." } },
     },
   });
   await audit(actor, "DOCUMENT_CREATE", "Document", input.id, `Dokument „${title}” je dodan.`);
 }
 
-export async function updateDocument(actor: CurrentUser, id: string, input: { title: string; expiresOn: Date | null; category: DocumentCategory }) {
+export async function saveSanitaryCard(actor: CurrentUser, input: { id: string; userId: string; locationId: string; expiresOn: Date | null; fileName: string | null; storagePath: string | null; mimeType: string | null; sizeBytes: number | null }) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za dokument.");
+  if (!input.userId) throw new OpsError("Odaberite zaposlenika.");
+  if (!input.expiresOn) throw new OpsError("Unesite datum isteka sanitarne iskaznice.");
+  await assertDocumentLinks(actor, { locationId: input.locationId, userId: input.userId, supplierId: "" });
+  const existing = await prisma.document.findFirst({
+    where: { companyId: actor.companyId, userId: input.userId, category: "SANITARNA" },
+    orderBy: { updatedAt: "desc" },
+  });
+  if (existing) {
+    await prisma.document.update({
+      where: { id: existing.id },
+      data: {
+        expiresOn: input.expiresOn,
+        locationId: input.locationId || existing.locationId,
+        ...(input.storagePath ? { fileName: input.fileName, storagePath: input.storagePath, mimeType: input.mimeType, sizeBytes: input.sizeBytes } : {}),
+        events: { create: { actorId: actor.id, summary: "Sanitarna iskaznica je ažurirana." } },
+      },
+    });
+    return existing.id;
+  }
+  await saveDocumentRecord(actor, {
+    id: input.id,
+    locationId: input.locationId,
+    userId: input.userId,
+    supplierId: "",
+    category: "SANITARNA",
+    title: "Sanitarna iskaznica",
+    fileName: input.fileName,
+    storagePath: input.storagePath,
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    documentNumber: "",
+    issueDate: null,
+    expiresOn: input.expiresOn,
+    notes: "",
+  });
+  return input.id;
+}
+
+export async function updateDocument(actor: CurrentUser, id: string, input: { title: string; expiresOn: Date | null; issueDate: Date | null; category: DocumentCategory; supplierId: string; documentNumber: string; notes: string }) {
   if (!manages(actor)) throw new OpsError("Nemate ovlast za dokument.");
   const document = await getDocument(actor, id);
   if (!document) throw new OpsError("Dokument nije pronađen.");
+  await assertDocumentLinks(actor, { locationId: "", userId: "", supplierId: input.supplierId });
   const title = input.title.trim();
   if (title.length < 2) throw new OpsError("Naziv dokumenta je prekratak.");
   await prisma.document.update({
     where: { id: document.id },
-    data: { title, expiresOn: input.expiresOn, category: input.category, events: { create: { actorId: actor.id, summary: "Podaci dokumenta su ažurirani." } } },
+    data: {
+      title,
+      expiresOn: input.expiresOn,
+      issueDate: input.issueDate,
+      category: input.category,
+      supplierId: input.supplierId || null,
+      documentNumber: input.documentNumber.trim() || null,
+      notes: input.notes.trim() || null,
+      events: { create: { actorId: actor.id, summary: "Podaci dokumenta su ažurirani." } },
+    },
   });
+}
+
+export async function listExpiryAlerts(actor: CurrentUser, days: number) {
+  const until = parseDateOnly(addIsoDays(zagrebDay(new Date()), days));
+  const documents = await prisma.document.findMany({
+    where: { ...documentWhere(actor, {}), expiresOn: { lte: until ?? undefined } },
+    select: documentSelect,
+    orderBy: { expiresOn: "asc" },
+    take: 100,
+  });
+  const now = new Date();
+  return documents.flatMap((document) => {
+    const remaining = daysUntilExpiry(document.expiresOn, now);
+    if (remaining === null || remaining > days || !document.expiresOn) return [];
+    return [{
+      id: document.id,
+      title: document.title,
+      category: document.category,
+      categoryLabel: DOCUMENT_LABELS[document.category],
+      expiresOn: document.expiresOn.toISOString().slice(0, 10),
+      daysRemaining: remaining,
+      status: remaining < 0 ? "expired" as const : "soon" as const,
+      employeeName: document.user?.fullName ?? null,
+      supplierName: document.supplier?.name ?? null,
+    }];
+  });
+}
+
+export async function sanitaryByUser(actor: CurrentUser, userIds: string[]) {
+  const best = new Map<string, Date | null>();
+  if (userIds.length === 0) return best;
+  const documents = await prisma.document.findMany({
+    where: { companyId: actor.companyId, userId: { in: userIds }, category: { in: ["SANITARNA", "SANITARY"] } },
+    select: { userId: true, expiresOn: true },
+  });
+  for (const document of documents) {
+    if (!document.userId) continue;
+    const current = best.get(document.userId);
+    if (current === undefined || (document.expiresOn && (!current || document.expiresOn > current))) {
+      best.set(document.userId, document.expiresOn);
+    }
+  }
+  return best;
 }
 
 export async function listNotices(actor: CurrentUser) {
@@ -466,9 +584,8 @@ export async function createNotice(actor: CurrentUser, input: { title: string; b
 }
 
 export async function expiringDocumentCount(actor: CurrentUser) {
-  const until = new Date();
-  until.setUTCDate(until.getUTCDate() + 30);
-  return prisma.document.count({ where: { ...documentWhere(actor, {}), expiresOn: { lte: until } } });
+  const alerts = await listExpiryAlerts(actor, EXPIRY_WARNING_DAYS);
+  return alerts.length;
 }
 
 async function audit(actor: CurrentUser, action: string, entityType: string, entityId: string, summary: string) {
