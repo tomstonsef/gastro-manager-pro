@@ -95,6 +95,10 @@ model Company {
   tasks             Task[]
   documents         Document[]
   notices           Notice[]
+  suppliers         Supplier[]
+  inventoryItems    InventoryItem[]
+  stockMovements    StockMovement[]
+  stocktakes        Stocktake[]
 }
 
 model Location {
@@ -112,8 +116,11 @@ model Location {
   shifts      Shift[]
   timeEntries TimeEntry[]
   tasks       Task[]
-  documents   Document[]
-  notices     Notice[]
+  documents      Document[]
+  notices        Notice[]
+  inventoryItems InventoryItem[]
+  stockMovements StockMovement[]
+  stocktakes     Stocktake[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -153,6 +160,8 @@ model User {
   uploadedDocuments Document[]        @relation("DocumentUploader")
   documentEvents    DocumentEvent[]
   notices           Notice[]
+  stockMovements    StockMovement[]
+  stocktakes        Stocktake[]
 }
 
 model Membership {
@@ -360,4 +369,120 @@ model Notice {
 
   @@index([companyId, createdAt])
   @@index([locationId])
+}
+
+enum MovementKind {
+  IN
+  OUT
+  WASTE
+  ADJUSTMENT
+}
+
+enum StocktakeStatus {
+  DRAFT
+  FINALIZED
+}
+
+model Supplier {
+  id          String           @id @default(cuid())
+  companyId   String
+  name        String
+  oib         String?
+  contactName String?
+  phone       String?
+  email       String?
+  notes       String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items       InventoryItem[]
+  movements   StockMovement[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model InventoryItem {
+  id                 String           @id @default(cuid())
+  companyId          String
+  locationId         String
+  supplierId         String?
+  name               String
+  sku                String?
+  category           String
+  unit               String
+  quantity           Decimal          @default(0) @db.Decimal(12, 3)
+  minQuantity        Decimal          @default(0) @db.Decimal(12, 3)
+  lastUnitPriceCents Int?
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location           Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  supplier           Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements          StockMovement[]
+  stocktakeLines     StocktakeLine[]
+
+  @@index([companyId, locationId])
+  @@index([companyId, category])
+  @@index([supplierId])
+}
+
+model StockMovement {
+  id             String       @id @default(cuid())
+  companyId      String
+  itemId         String
+  locationId     String
+  supplierId     String?
+  stocktakeId    String?
+  createdById    String?
+  kind           MovementKind
+  quantity       Decimal      @db.Decimal(12, 3)
+  unitPriceCents Int?
+  reference      String?
+  note           String?
+  createdAt      DateTime     @default(now())
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  item           InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  location       Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  supplier       Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  stocktake      Stocktake?   @relation(fields: [stocktakeId], references: [id], onDelete: SetNull)
+  createdBy      User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([itemId, createdAt])
+  @@index([locationId, createdAt])
+}
+
+model Stocktake {
+  id          String          @id @default(cuid())
+  companyId   String
+  locationId  String
+  status      StocktakeStatus @default(DRAFT)
+  note        String?
+  createdById String?
+  finalizedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location    Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdBy   User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  lines       StocktakeLine[]
+  movements   StockMovement[]
+
+  @@index([companyId, status])
+  @@index([locationId])
+}
+
+model StocktakeLine {
+  id               String        @id @default(cuid())
+  stocktakeId      String
+  itemId           String
+  expectedQuantity Decimal       @db.Decimal(12, 3)
+  countedQuantity  Decimal?      @db.Decimal(12, 3)
+  stocktake        Stocktake     @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  item             InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([stocktakeId, itemId])
 }

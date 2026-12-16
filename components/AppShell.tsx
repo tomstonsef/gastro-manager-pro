@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory";
   crumb: string;
   children: ReactNode;
 }) {
@@ -57,9 +57,9 @@ export function AppShell({
         <Link className={active === "notices" ? "nav-item active" : "nav-item"} href="/notices">
           <ClipboardList size={18} /> Obavijesti
         </Link>
-        <button className="nav-item" type="button" disabled>
+        <Link className={active === "inventory" ? "nav-item active" : "nav-item"} href="/inventory">
           <Package size={18} /> Skladište
-        </button>
+        </Link>
         <button className="nav-item" type="button" disabled>
           <Wallet size={18} /> Financije
         </button>
@@ -106,6 +106,7 @@ export function AppShell({
         </header>
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
+          <Link href="/inventory">Skladište</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>
           <Link href="/hours">Sati</Link>

@@ -6,6 +6,8 @@ import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
 import { employeeSchema } from "../lib/employee-input.ts";
 import { centsToEuros, eurosToCents } from "../lib/money.ts";
 import { logoSrc, normalizeAccent, normalizeLogoKey } from "../lib/brand.ts";
+import { applyDelta, isLowStock, isOib, movementDelta, parseQuantity, stocktakeDelta } from "../lib/inventory-rules.ts";
+import { canManageInventory } from "../lib/permissions.ts";
 import { expiryState, formatMinutes, isAllowedDocument, minutesBetween, mondayOf } from "../lib/ops-rules.ts";
 import { canAssignRole, canEditMember, canManageEmployees, canSeeSalary } from "../lib/permissions.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
@@ -248,4 +250,22 @@ test("location branding accepts bundled marks and hex colours only", () => {
   assert.equal(normalizeAccent("red"), null);
   assert.equal(logoSrc("pancakes"), "/brand/zap-pancakes.webp");
   assert.equal(logoSrc("nista"), null);
+});
+
+test("inventory math keeps stock non-negative and flags the minimum", () => {
+  assert.equal(canManageInventory("MANAGER"), true);
+  assert.equal(canManageInventory("EMPLOYEE"), false);
+  assert.equal(parseQuantity("1,250"), 1.25);
+  assert.equal(parseQuantity("-1"), null);
+  assert.equal(movementDelta("IN", 2), 2);
+  assert.equal(movementDelta("WASTE", 0.5), -0.5);
+  assert.equal(movementDelta("ADJUSTMENT", -1.5), -1.5);
+  assert.equal(applyDelta(3, -1), 2);
+  assert.equal(applyDelta(1, -2), null);
+  assert.equal(isLowStock(2, 2), true);
+  assert.equal(isLowStock(2.1, 2), false);
+  assert.equal(stocktakeDelta(10, 8), -2);
+  assert.equal(isOib(""), true);
+  assert.equal(isOib("12345678901"), true);
+  assert.equal(isOib("123"), false);
 });

@@ -11,6 +11,10 @@ export function canManageEmployees(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
 }
 
+export function canManageInventory(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
 export function canManageCompany(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN";
 }

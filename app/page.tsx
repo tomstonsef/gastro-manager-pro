@@ -16,6 +16,7 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees } from "@/lib/permissions";
+import { lowStockCount } from "@/lib/inventory";
 import { expiringDocumentCount } from "@/lib/ops";
 import { prisma } from "@/lib/prisma";
 
@@ -41,10 +42,11 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
-    const [locationCount, employeeCount, expiringDocuments] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments, lowStock] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
+      lowStockCount(user),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -94,7 +96,7 @@ export default async function Home() {
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
@@ -102,10 +104,13 @@ export default async function Home() {
                       <div className="module-icon">
                         <Icon size={20} />
                       </div>
-                      <span className={ready ? "tag ready" : "tag"}>{ready ? "Aktivno" : "U pripremi"}</span>
+                      <div className="module-tags">
+                        <span className={ready ? "tag ready" : "tag"}>{ready ? "Aktivno" : "U pripremi"}</span>
+                        {title === "Skladište" && lowStock > 0 ? <span className="tag warn">{lowStock} ispod min.</span> : null}
+                      </div>
                     </div>
                     <h3>{title}</h3>
-                    <p>{description}</p>
+                    <p>{title === "Skladište" && lowStock > 0 ? `Ispod minimalne zalihe: ${lowStock}.` : description}</p>
                     <div className="module-footer">{ready ? "Otvori modul" : "Modul još nije uključen"}</div>
                   </>
                 );
@@ -127,14 +132,14 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Raspored, sati, zadaci, dokumenti i obavijesti rade na poslužitelju unutar vaše tvrtke. Skladište i
-                  financije još nisu uključeni. HACCP liste, temperature i čišćenje nisu dio zadataka.
-                  {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe u 30 dana ili je već istekao: ${expiringDocuments}.` : ""}
+                  Skladište, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke. Financije još nisu uključene.
+                  {lowStock > 0 ? ` Artikala ispod minimalne zalihe: ${lowStock}.` : ""}
+                  {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe ili je istekao: ${expiringDocuments}.` : ""}
                 </p>
               </div>
             </div>
             <footer>
-              ZAP MANAGER <span>VERZIJA 2.0</span>
+              ZAP MANAGER <span>VERZIJA 2.0 · FAZA 4</span>
             </footer>
       </AppShell>
     );
