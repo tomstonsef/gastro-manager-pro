@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { countRecentFailures, recordAttempt } from "@/lib/attempts";
 import { resolveAuthSecret } from "@/lib/auth-secret";
-import { isAuthSecretError, isDatabaseUnavailable, safeErrorLog } from "@/lib/errors";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError, safeErrorLog } from "@/lib/errors";
 import { clientIp, hashIp } from "@/lib/ip";
 import { SETUP_IP_MAX_ATTEMPTS, SETUP_IP_WINDOW_MS } from "@/lib/lockout";
 import { isSameOrigin } from "@/lib/origin";
@@ -90,6 +90,7 @@ export async function POST(request: Request) {
       );
     }
     if (isDatabaseUnavailable(error)) {
+      logDatabaseError("api/setup", error);
       return NextResponse.json({ error: "Baza podataka trenutno nije dostupna." }, { status: 503 });
     }
     return NextResponse.json(

@@ -15,7 +15,7 @@ import {
 import { LogoutButton } from "@/components/LogoutButton";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
-import { isAuthSecretError, isDatabaseUnavailable } from "@/lib/errors";
+import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
@@ -179,6 +179,7 @@ export default async function Home() {
     );
   } catch (error) {
     if (isDatabaseUnavailable(error)) {
+      logDatabaseError("home", error);
       return (
         <StatusCard
           eyebrow="BAZA PODATAKA"

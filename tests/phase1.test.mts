@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { AuthSecretError, resolveAuthSecret } from "../lib/auth-secret.ts";
+import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
 import { decideLockout, PIN_LOCKOUT_MS, PIN_MAX_ATTEMPTS, shouldLockAfterFailure } from "../lib/lockout.ts";
 import { isSameOrigin } from "../lib/origin.ts";
@@ -145,4 +146,22 @@ test("PIN and setup payloads accept 4 to 6 digits and reject the rest", () => {
     }).success,
     false,
   );
+});
+
+test("database diagnostics redact connection strings and keep the Prisma code", () => {
+  const pooled = "postgresql://postgres.project:s3cret@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require";
+  const direct = "postgres://user:pw@db.internal:5432/postgres";
+  const error = Object.assign(new Error(`Can't reach database at ${pooled} or ${direct}`), {
+    errorCode: "P1001",
+    clientVersion: "6.19.3",
+  });
+  const fields = databaseErrorFields(error);
+  assert.equal(fields.name, "Error");
+  assert.equal(fields.code, "P1001");
+  assert.equal(fields.clientVersion, "6.19.3");
+  assert.equal(fields.message.includes("s3cret"), false);
+  assert.equal(fields.message.includes("pw@"), false);
+  assert.match(fields.message, /postgresql:\/\/\*\*\*/);
+  assert.equal(databaseErrorFields(Object.assign(new Error("auth failed"), { code: "P1000" })).code, "P1000");
+  assert.equal(redactConnectionStrings("no url here"), "no url here");
 });
