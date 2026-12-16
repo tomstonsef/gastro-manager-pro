@@ -110,6 +110,11 @@ enum PaymentStatus {
   PAID
 }
 
+enum WoltPayoutStatus {
+  PENDING
+  PAID
+}
+
 model Company {
   id          String       @id @default(cuid())
   name        String
@@ -131,6 +136,8 @@ model Company {
   stockMovements    StockMovement[]
   stocktakes        Stocktake[]
   financeEntries    FinanceEntry[]
+  woltBrands        WoltBrand[]
+  woltEntries       WoltEntry[]
 }
 
 model Location {
@@ -154,6 +161,8 @@ model Location {
   stockMovements StockMovement[]
   stocktakes     Stocktake[]
   financeEntries FinanceEntry[]
+  woltBrands     WoltBrand[]
+  woltEntries    WoltEntry[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -196,6 +205,7 @@ model User {
   stockMovements    StockMovement[]
   stocktakes        Stocktake[]
   financeEntries    FinanceEntry[] @relation("FinanceAuthor")
+  woltEntries       WoltEntry[]    @relation("WoltAuthor")
 }
 
 model Membership {
@@ -548,6 +558,58 @@ model FinanceEntry {
   @@index([locationId, occurredAt])
   @@index([supplierId])
   @@index([documentId])
+}
+
+model WoltBrand {
+  id             String      @id @default(cuid())
+  companyId      String
+  locationId     String
+  name           String
+  slug           String
+  logoKey        String?
+  accentColor    String?
+  woltVenueId    String?
+  woltUrl        String?
+  commissionRate Decimal     @default(30.00) @db.Decimal(5, 2)
+  isActive       Boolean     @default(true)
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location       Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  entries        WoltEntry[]
+
+  @@unique([companyId, slug])
+  @@index([companyId, isActive])
+  @@index([locationId])
+}
+
+model WoltEntry {
+  id               String           @id @default(cuid())
+  companyId        String
+  brandId          String
+  locationId       String?
+  entryDate        DateTime         @db.Date
+  ordersCount      Int              @default(0)
+  grossSales       Decimal          @default(0) @db.Decimal(10, 2)
+  commissionRate   Decimal          @default(30.00) @db.Decimal(5, 2)
+  commissionAmount Decimal          @default(0) @db.Decimal(10, 2)
+  promoFee         Decimal          @default(0) @db.Decimal(10, 2)
+  netPayout        Decimal          @default(0) @db.Decimal(10, 2)
+  payoutStatus     WoltPayoutStatus @default(PENDING)
+  note             String?
+  createdById      String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  brand            WoltBrand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  location         Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  createdBy        User?            @relation("WoltAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, entryDate])
+  @@index([brandId, entryDate])
+  @@index([locationId, entryDate])
+  @@index([companyId, payoutStatus])
 }
 
 model StocktakeLine {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "finance";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "finance" | "wolt";
   crumb: string;
   children: ReactNode;
 }) {
@@ -63,6 +63,9 @@ export function AppShell({
         <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
         </Link>
+        <Link className={active === "wolt" ? "nav-item active" : "nav-item"} href="/wolt">
+          <Bike size={18} /> Wolt
+        </Link>
         <div className="sidebar-bottom">
           {company ? (
             <Link className={active === "company" ? "nav-item active" : "nav-item"} href="/company">
@@ -108,6 +111,7 @@ export function AppShell({
           <Link href="/">Pregled</Link>
           <Link href="/inventory">Skladište</Link>
           <Link href="/finance">Financije</Link>
+          <Link href="/wolt">Wolt</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>
           <Link href="/hours">Sati</Link>
