@@ -3,6 +3,9 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { AuthSecretError, resolveAuthSecret } from "../lib/auth-secret.ts";
 import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
+import { employeeSchema } from "../lib/employee-input.ts";
+import { centsToEuros, eurosToCents } from "../lib/money.ts";
+import { canAssignRole, canEditMember, canManageEmployees, canSeeSalary } from "../lib/permissions.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
 import { decideLockout, PIN_LOCKOUT_MS, PIN_MAX_ATTEMPTS, shouldLockAfterFailure } from "../lib/lockout.ts";
 import { isSameOrigin } from "../lib/origin.ts";
@@ -164,4 +167,61 @@ test("database diagnostics redact connection strings and keep the Prisma code", 
   assert.match(fields.message, /postgresql:\/\/\*\*\*/);
   assert.equal(databaseErrorFields(Object.assign(new Error("auth failed"), { code: "P1000" })).code, "P1000");
   assert.equal(redactConnectionStrings("no url here"), "no url here");
+});
+
+test("employee permissions follow owner, admin and manager scope", () => {
+  assert.equal(canManageEmployees("OWNER"), true);
+  assert.equal(canManageEmployees("ADMIN"), true);
+  assert.equal(canManageEmployees("MANAGER"), true);
+  assert.equal(canManageEmployees("EMPLOYEE"), false);
+  assert.equal(canSeeSalary("ADMIN"), true);
+  assert.equal(canSeeSalary("MANAGER"), false);
+  assert.equal(canAssignRole("ADMIN", "OWNER"), false);
+  assert.equal(canAssignRole("ADMIN", "MANAGER"), true);
+  assert.equal(canAssignRole("MANAGER", "EMPLOYEE"), true);
+  assert.equal(canAssignRole("MANAGER", "ADMIN"), false);
+  assert.equal(canEditMember("MANAGER", "EMPLOYEE"), true);
+  assert.equal(canEditMember("MANAGER", "OWNER"), false);
+  assert.equal(canEditMember("OWNER", "OWNER"), true);
+});
+
+test("salary is stored in cents and employee input rejects a short PIN", () => {
+  assert.equal(eurosToCents("1200,50"), 120050);
+  assert.equal(eurosToCents(""), null);
+  assert.equal(centsToEuros(120050), "1200,50");
+  assert.throws(() => eurosToCents("12.345"));
+  assert.equal(
+    employeeSchema.safeParse({
+      fullName: "Ana Horvat",
+      email: "",
+      phone: "",
+      jobTitle: "Konobar",
+      locationId: "loc1",
+      role: "EMPLOYEE",
+      contractType: "INDEFINITE",
+      startedOn: "2026-01-01",
+      endedOn: "",
+      salary: "",
+      pin: "1234",
+      status: "ACTIVE",
+    }).success,
+    true,
+  );
+  assert.equal(
+    employeeSchema.safeParse({
+      fullName: "Ana Horvat",
+      email: "",
+      phone: "",
+      jobTitle: "",
+      locationId: "loc1",
+      role: "EMPLOYEE",
+      contractType: "",
+      startedOn: "",
+      endedOn: "",
+      salary: "",
+      pin: "12",
+      status: "ACTIVE",
+    }).success,
+    false,
+  );
 });

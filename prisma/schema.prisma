@@ -23,6 +23,15 @@ enum MembershipStatus {
   ACTIVE
   INVITED
   SUSPENDED
+  ARCHIVED
+}
+
+enum ContractType {
+  INDEFINITE
+  FIXED_TERM
+  STUDENT
+  OCCASIONAL
+  OTHER
 }
 
 enum AttemptKind {
@@ -36,8 +45,10 @@ model Company {
   slug        String       @unique
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
-  locations   Location[]
-  memberships Membership[]
+  locations         Location[]
+  memberships       Membership[]
+  employmentEvents  EmploymentEvent[]
+  auditLogs         AuditLog[]
 }
 
 model Location {
@@ -64,11 +75,20 @@ model User {
   isPlatformAdmin   Boolean        @default(false)
   failedPinAttempts Int            @default(0)
   pinLockedUntil    DateTime?
+  phone             String?
+  jobTitle          String?
+  contractType      ContractType?
+  salaryCents       Int?
+  startedOn         DateTime?      @db.Date
+  endedOn           DateTime?      @db.Date
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   memberships       Membership[]
   sessions          Session[]
   loginAttempts     LoginAttempt[]
+  employmentEvents  EmploymentEvent[] @relation("SubjectEvents")
+  authoredEvents    EmploymentEvent[] @relation("ActorEvents")
+  auditLogs         AuditLog[]        @relation("AuditActor")
 }
 
 model Membership {
@@ -113,4 +133,33 @@ model LoginAttempt {
   @@index([userId, createdAt])
   @@index([ipHash, kind, createdAt])
   @@index([createdAt])
+}
+
+model EmploymentEvent {
+  id        String   @id @default(cuid())
+  companyId String
+  userId    String
+  actorId   String?
+  summary   String
+  createdAt DateTime @default(now())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User     @relation("SubjectEvents", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User?    @relation("ActorEvents", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, userId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  companyId  String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  createdAt  DateTime @default(now())
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
 }
