@@ -14,6 +14,8 @@ export async function saveLocationAction(form: FormData) {
       name: String(form.get("name") ?? ""),
       address: String(form.get("address") ?? ""),
       isActive: form.get("isActive") === "on" || !id,
+      logoKey: String(form.get("logoKey") ?? ""),
+      accentColor: String(form.get("accentColor") ?? ""),
     });
   } catch (error) {
     if (error instanceof StaffError) return { error: error.message };

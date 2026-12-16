@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { EditLocationForm, NewLocationForm } from "@/app/locations/LocationForms";
 import { AppShell } from "@/components/AppShell";
@@ -5,6 +6,7 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageCompany } from "@/lib/permissions";
+import { logoSrc } from "@/lib/brand";
 import { listLocations } from "@/lib/staff";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +24,7 @@ export default async function LocationsPage({ searchParams }: { searchParams: Pr
         <h1 className="page-title">Lokacije tvrtke</h1>
         <p className="lead">
           {canEdit
-            ? "Vlasnik i administrator dodaju lokacije. Voditelj vidi samo dodijeljene."
+            ? "Jedna fizička lokacija može nositi znak Kitchen & Bar. Znakovi Street Food i palačinki nisu zasebne lokacije."
             : "Prikazane su samo lokacije koje su vam dodijeljene."}
         </p>
         {saved === "1" ? <div className="form-ok">Lokacija je spremljena.</div> : null}
@@ -33,10 +35,13 @@ export default async function LocationsPage({ searchParams }: { searchParams: Pr
               {canEdit ? (
                 <EditLocationForm location={location} />
               ) : (
-                <div>
-                  <strong>{location.name}</strong>
-                  <p>{location.address || "Adresa nije unesena"}</p>
-                  <span className="tag">{location.isActive ? "Aktivna" : "Neaktivna"}</span>
+                <div className="loc-row">
+                  {logoSrc(location.logoKey) ? <Image className="loc-logo" src={logoSrc(location.logoKey) ?? ""} alt="" width={72} height={72} /> : null}
+                  <div>
+                    <strong>{location.name}</strong>
+                    <p>{location.address || "Adresa nije unesena"}</p>
+                    <span className="tag" style={location.accentColor ? { color: location.accentColor } : undefined}>{location.isActive ? "Aktivna" : "Neaktivna"}</span>
+                  </div>
                 </div>
               )}
             </article>

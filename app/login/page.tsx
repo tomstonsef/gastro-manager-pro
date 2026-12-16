@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StatusCard } from "@/components/StatusCard";
+import { BrandLockup } from "@/components/ZapMark";
 import { LoginForm } from "./LoginForm";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
@@ -44,13 +45,7 @@ export default async function LoginPage({
       return (
         <main className="setup-shell">
           <section className="setup-card">
-            <div className="brand">
-              <div className="brand-mark">G</div>
-              <div>
-                <strong>GASTRO</strong>
-                <span>MANAGER PRO</span>
-              </div>
-            </div>
+            <BrandLockup />
             <div className="eyebrow">PRIJAVA</div>
             <h1>Odaberite tvrtku.</h1>
             <p className="setup-intro">Prijava je odvojena po tvrtki. PIN jedne tvrtke ne otvara drugu.</p>
@@ -84,13 +79,7 @@ export default async function LoginPage({
     return (
       <main className="setup-shell">
         <section className="setup-card">
-          <div className="brand">
-            <div className="brand-mark">G</div>
-            <div>
-              <strong>GASTRO</strong>
-              <span>MANAGER PRO</span>
-            </div>
-          </div>
+          <BrandLockup />
           <div className="eyebrow">PRIJAVA · {selected.name.toLocaleUpperCase("hr-HR")}</div>
           <h1>Unesite svoj PIN.</h1>
           <p className="setup-intro">
@@ -101,7 +90,7 @@ export default async function LoginPage({
           ) : (
             <LoginForm employees={employees} />
           )}
-          <div className="setup-foot">GASTRO MANAGER PRO · PIN PRIJAVA</div>
+          <div className="setup-foot">ZAP MANAGER · PIN PRIJAVA</div>
         </section>
       </main>
     );

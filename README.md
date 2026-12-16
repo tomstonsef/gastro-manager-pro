@@ -84,6 +84,10 @@ npx prisma migrate resolve --applied 20261215233000_init
 
 `migrate dev` traži shadow bazu i nije naredba za produkciju.
 
+## Znak i Wolt brendovi
+
+Aplikacija ima jednu fizičku lokaciju, Zap Kitchen and Bar. Na Woltu se s te iste kuhinje nude tri virtualna brenda: Zap Kitchen and Bar, Zap Street Food i Zapalačinke. Oni nisu lokacije i nemaju svoju tablicu. Znakovi su u `public/brand/` (`zap-kitchen-bar`, `zap-kitchen`, `zap-pancakes`, `zap-street-food`) za kasniju fazu dostave. Lokacija može samo odabrati jedan od tih znakova i naglasnu boju.
+
 ## Vercel
 
 - Node: `22.x` (`package.json` `engines`)

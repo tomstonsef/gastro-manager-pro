@@ -5,6 +5,7 @@ import { AuthSecretError, resolveAuthSecret } from "../lib/auth-secret.ts";
 import { databaseErrorFields, redactConnectionStrings } from "../lib/db-log.ts";
 import { employeeSchema } from "../lib/employee-input.ts";
 import { centsToEuros, eurosToCents } from "../lib/money.ts";
+import { logoSrc, normalizeAccent, normalizeLogoKey } from "../lib/brand.ts";
 import { expiryState, formatMinutes, isAllowedDocument, minutesBetween, mondayOf } from "../lib/ops-rules.ts";
 import { canAssignRole, canEditMember, canManageEmployees, canSeeSalary } from "../lib/permissions.ts";
 import { clientIp, hashIp } from "../lib/ip.ts";
@@ -237,4 +238,14 @@ test("phase 3 rules cover documents, hours and week start", () => {
   assert.equal(expiryState(new Date("2026-12-01T00:00:00Z"), new Date("2026-12-16T00:00:00Z")), "expired");
   assert.equal(expiryState(new Date("2026-12-20T00:00:00Z"), new Date("2026-12-16T00:00:00Z")), "soon");
   assert.equal(expiryState(null, new Date("2026-12-16T00:00:00Z")), "none");
+});
+
+test("location branding accepts bundled marks and hex colours only", () => {
+  assert.equal(normalizeLogoKey("kitchen-bar"), "kitchen-bar");
+  assert.equal(normalizeLogoKey("street-food"), "street-food");
+  assert.equal(normalizeLogoKey("druga-lokacija"), null);
+  assert.equal(normalizeAccent("#db232f"), "#DB232F");
+  assert.equal(normalizeAccent("red"), null);
+  assert.equal(logoSrc("pancakes"), "/brand/zap-pancakes.webp");
+  assert.equal(logoSrc("nista"), null);
 });

@@ -134,7 +134,7 @@ export default async function Home() {
               </div>
             </div>
             <footer>
-              GASTRO MANAGER PRO <span>VERZIJA 2.0 · FAZA 3</span>
+              ZAP MANAGER <span>VERZIJA 2.0</span>
             </footer>
       </AppShell>
     );
