@@ -12,6 +12,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const document = await getDocument(actor, id);
   if (!document) return NextResponse.json({ error: "Dokument nije pronađen." }, { status: 404 });
+  if (!document.storagePath || !document.mimeType || !document.fileName) {
+    return NextResponse.json({ error: "Dokument nema datoteku. Zabilježen je samo rok." }, { status: 404 });
+  }
   const client = storageClient();
   if (!client) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503 });
   const downloaded = await client.storage.from(DOCUMENT_BUCKET).download(document.storagePath);

@@ -2,11 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { UploadForm } from "@/app/documents/DocumentForms";
 import { AppShell } from "@/components/AppShell";
+import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
-import { listDocuments, locationsFor, peopleForLocation } from "@/lib/ops";
-import { DOCUMENT_LABELS, expiryState } from "@/lib/ops-rules";
+import { listSuppliers } from "@/lib/inventory";
+import { listDocuments, listExpiryAlerts, locationsFor, peopleForLocation } from "@/lib/ops";
+import { DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, expiryState, formatHrDate } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
 import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
 import type { DocumentCategory } from "@prisma/client";
@@ -20,14 +22,16 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     if (!user) redirect("/login");
     const category = query.category && query.category in DOCUMENT_LABELS ? query.category as DocumentCategory : undefined;
     const documents = await listDocuments(user, { q: query.q, category, expiring: query.expiring === "1" });
+    const alerts = await listExpiryAlerts(user, EXPIRY_WARNING_DAYS);
     const manager = canManageEmployees(user.role);
-    const [locations, people] = manager ? await Promise.all([locationsFor(user), peopleForLocation(user)]) : [[], []];
+    const [locations, people, suppliers] = manager ? await Promise.all([locationsFor(user), peopleForLocation(user), listSuppliers(user)]) : [[], [], []];
     const storageReady = storageConfigured();
     return (
       <AppShell user={user} active="documents" crumb="Dokumentacija">
         <div className="eyebrow">DOKUMENTACIJA</div>
         <h1 className="page-title">Arhiva dokumenata</h1>
-        <p className="lead">PDF i fotografije zaposlenika ili lokacija. Preuzimanje ide kroz poslužitelj, datoteke nisu javne.</p>
+        <p className="lead">Ugovori, računi, atesti i sanitarne iskaznice. Datoteka nije obavezna ako bilježite samo rok. Preuzimanje ide kroz poslužitelj.</p>
+        <ExpiryAlerts alerts={alerts} />
         {storageReady ? null : <div className="form-error">{STORAGE_MISSING_MESSAGE}</div>}
         <form className="inline-form" method="get">
           <input name="q" defaultValue={query.q ?? ""} placeholder="Pretraga naziva" />
@@ -38,7 +42,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <label className="check"><input type="checkbox" name="expiring" value="1" defaultChecked={query.expiring === "1"} /> Istječe u 30 dana ili je isteklo</label>
           <button className="primary" type="submit">Filtriraj</button>
         </form>
-        {manager ? <UploadForm locations={locations} people={people} enabled={storageReady} /> : null}
+        {manager ? <UploadForm locations={locations} people={people} suppliers={suppliers} enabled={storageReady} /> : null}
         <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Naziv</th><th>Kategorija</th><th>Veza</th><th>Rok</th></tr></thead>
@@ -49,8 +53,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                   <tr key={document.id}>
                     <td><Link href={`/documents/${document.id}`}>{document.title}</Link></td>
                     <td>{DOCUMENT_LABELS[document.category]}</td>
-                    <td>{document.user?.fullName ?? document.location?.name ?? "Tvrtka"}</td>
-                    <td>{state === "expired" ? "Isteklo" : state === "soon" ? "Uskoro istječe" : document.expiresOn ? document.expiresOn.toISOString().slice(0, 10) : "—"}</td>
+                    <td>{document.user?.fullName ?? document.supplier?.name ?? document.location?.name ?? "Tvrtka"}</td>
+                    <td className={state === "expired" ? "tag bad" : state === "soon" ? "tag warn" : undefined}>{state === "expired" ? "Isteklo" : state === "soon" ? "Uskoro istječe" : document.expiresOn ? formatHrDate(document.expiresOn) : "—"}</td>
                   </tr>
                 );
               })}

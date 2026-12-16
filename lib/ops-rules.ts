@@ -10,7 +10,15 @@ export const SHIFT_LABELS = {
 } as const;
 
 export const DOCUMENT_LABELS = {
-  EMPLOYMENT_CONTRACT: "Ugovor o radu",
+  SANITARNA: "Sanitarna iskaznica",
+  UGOVOR_RAD: "Ugovor o radu",
+  UGOVOR_NAJAM: "Ugovor o najmu",
+  UGOVOR_DOBAVLJAC: "Ugovor s dobavljačem",
+  RACUN_DOBAVLJAC: "Račun dobavljača",
+  REZIJE: "Režije",
+  ATEST_DOZVOLA: "Atesti i dozvole",
+  OSTALO: "Ostalo",
+  EMPLOYMENT_CONTRACT: "Ugovor o radu (ranije)",
   CONTRACT_ANNEX: "Aneks ugovora",
   PERSONAL: "Osobna dokumentacija",
   WORK_PERMIT: "Dozvola za rad i boravak",
@@ -21,9 +29,11 @@ export const DOCUMENT_LABELS = {
   DECISION: "Rješenje",
   PERMIT: "Dozvola",
   INSPECTION: "Inspekcijski dokument",
-  SUPPLIER_CONTRACT: "Ugovor s dobavljačem",
-  OTHER: "Ostalo",
+  SUPPLIER_CONTRACT: "Ugovor s dobavljačem (ranije)",
+  OTHER: "Ostalo (ranije)",
 } as const;
+
+export const SANITARY_CATEGORIES = ["SANITARNA", "SANITARY"] as const;
 
 export function isAllowedDocument(mime: string, size: number): boolean {
   return DOCUMENT_MIME.has(mime) && size > 0 && size <= MAX_DOCUMENT_BYTES;
@@ -79,14 +89,33 @@ export function addIsoDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function daysUntilExpiry(expiresOn: Date | null, now: Date): number | null {
+  if (!expiresOn) return null;
+  const end = Date.parse(`${expiresOn.toISOString().slice(0, 10)}T00:00:00Z`);
+  const today = Date.parse(`${zagrebDay(now)}T00:00:00Z`);
+  if (Number.isNaN(end) || Number.isNaN(today)) return null;
+  return Math.round((end - today) / 86400000);
+}
+
 export function expiryState(expiresOn: Date | null, now: Date, warningDays = EXPIRY_WARNING_DAYS): "none" | "soon" | "expired" {
-  if (!expiresOn) return "none";
-  const end = Date.UTC(expiresOn.getUTCFullYear(), expiresOn.getUTCMonth(), expiresOn.getUTCDate());
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const diff = Math.round((end - today) / 86400000);
+  const diff = daysUntilExpiry(expiresOn, now);
+  if (diff === null) return "none";
   if (diff < 0) return "expired";
   if (diff <= warningDays) return "soon";
   return "none";
+}
+
+export function formatHrDate(value: Date): string {
+  return new Intl.DateTimeFormat("hr-HR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(value);
+}
+
+export function sanitaryLabel(expiresOn: Date | null, now: Date): { tone: "missing" | "ok" | "soon" | "expired"; text: string } {
+  const days = daysUntilExpiry(expiresOn, now);
+  if (days === null || !expiresOn) return { tone: "missing", text: "Nije unesena" };
+  const date = formatHrDate(expiresOn);
+  if (days < 0) return { tone: "expired", text: `Istekla · ${date}` };
+  if (days <= EXPIRY_WARNING_DAYS) return { tone: "soon", text: `Sanitarna: vrijedi do ${date} · Istječe za ${days} dana` };
+  return { tone: "ok", text: `Sanitarna: vrijedi do ${date}` };
 }
 
 export function combineDateAndTime(isoDate: string, time: string): Date | null {

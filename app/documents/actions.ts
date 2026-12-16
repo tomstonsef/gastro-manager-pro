@@ -18,6 +18,10 @@ export async function updateDocumentAction(form: FormData) {
       title: String(form.get("title") ?? ""),
       category: category as DocumentCategory,
       expiresOn: parseDateOnly(String(form.get("expiresOn") ?? "")),
+      issueDate: parseDateOnly(String(form.get("issueDate") ?? "")),
+      supplierId: String(form.get("supplierId") ?? ""),
+      documentNumber: String(form.get("documentNumber") ?? ""),
+      notes: String(form.get("notes") ?? ""),
     });
   } catch (error) {
     if (error instanceof OpsError) redirect(`/documents/${id}?error=${encodeURIComponent(error.message)}`);

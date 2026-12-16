@@ -16,8 +16,10 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees } from "@/lib/permissions";
+import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { lowStockCount } from "@/lib/inventory";
-import { expiringDocumentCount } from "@/lib/ops";
+import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
+import { EXPIRY_WARNING_DAYS } from "@/lib/ops-rules";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -42,11 +44,12 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
-    const [locationCount, employeeCount, expiringDocuments, lowStock] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
       lowStockCount(user),
+      listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -96,7 +99,7 @@ export default async function Home() {
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Financije" ? "/finance" : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
@@ -125,6 +128,7 @@ export default async function Home() {
                 );
               })}
             </div>
+            <ExpiryAlerts alerts={expiryAlerts} />
             <div className="notice">
               <div className="notice-icon">
                 <ShieldCheck size={19} />
@@ -132,14 +136,14 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Skladište, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke. Financije još nisu uključene.
+                  Skladište, financije, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke.
                   {lowStock > 0 ? ` Artikala ispod minimalne zalihe: ${lowStock}.` : ""}
                   {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe ili je istekao: ${expiringDocuments}.` : ""}
                 </p>
               </div>
             </div>
             <footer>
-              ZAP MANAGER <span>VERZIJA 2.0 · FAZA 4</span>
+              ZAP MANAGER <span>VERZIJA 2.0 · FAZA 5</span>
             </footer>
       </AppShell>
     );

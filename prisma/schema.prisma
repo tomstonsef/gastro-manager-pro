@@ -64,6 +64,14 @@ enum TaskStatus {
 }
 
 enum DocumentCategory {
+  SANITARNA
+  UGOVOR_RAD
+  UGOVOR_NAJAM
+  UGOVOR_DOBAVLJAC
+  RACUN_DOBAVLJAC
+  REZIJE
+  ATEST_DOZVOLA
+  OSTALO
   EMPLOYMENT_CONTRACT
   CONTRACT_ANNEX
   PERSONAL
@@ -77,6 +85,29 @@ enum DocumentCategory {
   INSPECTION
   SUPPLIER_CONTRACT
   OTHER
+}
+
+enum FinanceKind {
+  INCOME
+  EXPENSE
+}
+
+enum FinanceCategory {
+  DOBAVLJACI
+  NAJAM
+  REZIJE
+  PLACE
+  ODRZAVANJE
+  MARKETING
+  OSTALO
+  PRIHOD_KASA
+  PRIHOD_WOLT
+  PRIHOD_OSTALO
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
 }
 
 model Company {
@@ -99,6 +130,7 @@ model Company {
   inventoryItems    InventoryItem[]
   stockMovements    StockMovement[]
   stocktakes        Stocktake[]
+  financeEntries    FinanceEntry[]
 }
 
 model Location {
@@ -121,6 +153,7 @@ model Location {
   inventoryItems InventoryItem[]
   stockMovements StockMovement[]
   stocktakes     Stocktake[]
+  financeEntries FinanceEntry[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -162,6 +195,7 @@ model User {
   notices           Notice[]
   stockMovements    StockMovement[]
   stocktakes        Stocktake[]
+  financeEntries    FinanceEntry[] @relation("FinanceAuthor")
 }
 
 model Membership {
@@ -317,30 +351,37 @@ model Task {
 }
 
 model Document {
-  id           String           @id @default(cuid())
-  companyId    String
-  locationId   String?
-  userId       String?
-  uploadedById String?
-  category     DocumentCategory @default(OTHER)
-  title        String
-  fileName     String
-  storagePath  String
-  mimeType     String
-  sizeBytes    Int
-  expiresOn    DateTime?        @db.Date
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  location     Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  user         User?            @relation("DocumentSubject", fields: [userId], references: [id], onDelete: SetNull)
-  uploadedBy   User?            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
-  events       DocumentEvent[]
+  id             String           @id @default(cuid())
+  companyId      String
+  locationId     String?
+  userId         String?
+  supplierId     String?
+  uploadedById   String?
+  category       DocumentCategory @default(OTHER)
+  title          String
+  fileName       String?
+  storagePath    String?
+  mimeType       String?
+  sizeBytes      Int?
+  documentNumber String?
+  issueDate      DateTime?        @db.Date
+  expiresOn      DateTime?        @db.Date
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location       Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  user           User?            @relation("DocumentSubject", fields: [userId], references: [id], onDelete: SetNull)
+  supplier       Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  uploadedBy     User?            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  events         DocumentEvent[]
+  financeEntries FinanceEntry[]
 
   @@index([companyId, category])
   @@index([companyId, expiresOn])
   @@index([userId])
   @@index([locationId])
+  @@index([supplierId])
 }
 
 model DocumentEvent {
@@ -395,9 +436,11 @@ model Supplier {
   isActive    Boolean          @default(true)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
-  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  items       InventoryItem[]
-  movements   StockMovement[]
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items          InventoryItem[]
+  movements      StockMovement[]
+  documents      Document[]
+  financeEntries FinanceEntry[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -473,6 +516,38 @@ model Stocktake {
 
   @@index([companyId, status])
   @@index([locationId])
+}
+
+model FinanceEntry {
+  id            String          @id @default(cuid())
+  companyId     String
+  locationId    String
+  kind          FinanceKind
+  category      FinanceCategory
+  occurredAt    DateTime        @db.Date
+  dueDate       DateTime?       @db.Date
+  paymentStatus PaymentStatus   @default(UNPAID)
+  paidAt        DateTime?
+  amountCents   Int
+  invoiceNumber String?
+  supplierId    String?
+  documentId    String?
+  title         String
+  notes         String?
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location      Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  supplier      Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  document      Document?       @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  createdBy     User?           @relation("FinanceAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, occurredAt])
+  @@index([companyId, paymentStatus])
+  @@index([locationId, occurredAt])
+  @@index([supplierId])
+  @@index([documentId])
 }
 
 model StocktakeLine {

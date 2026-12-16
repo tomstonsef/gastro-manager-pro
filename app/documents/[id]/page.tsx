@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
+import { listSuppliers } from "@/lib/inventory";
 import { getDocument } from "@/lib/ops";
 import { DOCUMENT_LABELS } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
@@ -19,12 +20,14 @@ export default async function DocumentPage({ params, searchParams }: { params: P
     if (!user) redirect("/login");
     const document = await getDocument(user, id);
     if (!document) notFound();
+    const suppliers = canManageEmployees(user.role) ? await listSuppliers(user) : [];
     return (
       <AppShell user={user} active="documents" crumb={document.title}>
         <p className="lead"><Link href="/documents">Natrag na arhivu</Link></p>
         <h1 className="page-title">{document.title}</h1>
-        <p className="lead">{DOCUMENT_LABELS[document.category]} · {document.user?.fullName ?? document.location?.name ?? "Tvrtka"}</p>
-        <p><a className="primary setup-link" href={`/api/documents/${document.id}`}>Preuzmi datoteku</a></p>
+        <p className="lead">{DOCUMENT_LABELS[document.category]} · {document.user?.fullName ?? document.supplier?.name ?? document.location?.name ?? "Tvrtka"}</p>
+        {document.documentNumber ? <p className="lead">Broj: {document.documentNumber}</p> : null}
+        {document.storagePath ? <p><a className="primary setup-link" href={`/api/documents/${document.id}`}>Preuzmi datoteku</a></p> : <p className="empty-note">Nema prenesene datoteke.</p>}
         {error ? <div className="form-error">{error}</div> : null}
         {canManageEmployees(user.role) ? (
           <form className="employee-form" action={updateDocumentAction}>
@@ -33,7 +36,13 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             <label>Kategorija
               <select name="category" defaultValue={document.category}>{Object.entries(DOCUMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
             </label>
+            <label>Broj dokumenta<input name="documentNumber" maxLength={80} defaultValue={document.documentNumber ?? ""} /></label>
+            <label>Datum izdavanja<input type="date" name="issueDate" defaultValue={document.issueDate ? document.issueDate.toISOString().slice(0, 10) : ""} /></label>
             <label>Rok valjanosti<input type="date" name="expiresOn" defaultValue={document.expiresOn ? document.expiresOn.toISOString().slice(0, 10) : ""} /></label>
+            <label>Dobavljač
+              <select name="supplierId" defaultValue={document.supplierId ?? ""}><option value="">Nije vezano</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select>
+            </label>
+            <label>Bilješka<textarea name="notes" maxLength={500} defaultValue={document.notes ?? ""} /></label>
             <button className="primary setup-submit" type="submit">Spremi podatke</button>
           </form>
         ) : null}

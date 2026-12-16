@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/roles";
+import { sanitaryByUser } from "@/lib/ops";
+import { sanitaryLabel } from "@/lib/ops-rules";
 import { listEmployees, recentAudit, StaffError } from "@/lib/staff";
 import { StatusCard } from "@/components/StatusCard";
 
@@ -21,6 +23,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       listEmployees(user, showArchived),
       recentAudit(user),
     ]);
+    const sanitary = await sanitaryByUser(user, employees.map((employee) => employee.id));
+    const now = new Date();
     return (
       <AppShell user={user} active="employees" crumb="Zaposlenici">
         <div className="welcome">
@@ -50,6 +54,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                   <th>Lokacija</th>
                   <th>Ovlast</th>
                   <th>Status</th>
+                  <th>Sanitarna</th>
                 </tr>
               </thead>
               <tbody>
@@ -63,6 +68,11 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                     <td>{employee.locationName}</td>
                     <td>{ROLE_LABELS[employee.role]}</td>
                     <td>{employee.status === "ARCHIVED" ? "Arhiviran" : employee.status === "SUSPENDED" ? "Obustavljen" : "Aktivan"}</td>
+                    <td>{(() => {
+                      const card = sanitaryLabel(sanitary.get(employee.id) ?? null, now);
+                      const tone = card.tone === "expired" ? "tag bad" : card.tone === "soon" ? "tag warn" : card.tone === "ok" ? "tag ready" : "tag";
+                      return <span className={tone}>{card.text}</span>;
+                    })()}</td>
                   </tr>
                 ))}
               </tbody>
