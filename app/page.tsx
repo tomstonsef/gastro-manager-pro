@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   Activity,
+  Bike,
   CalendarDays,
   ClipboardList,
   CookingPot,
@@ -21,6 +22,8 @@ import { lowStockCount } from "@/lib/inventory";
 import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
 import { EXPIRY_WARNING_DAYS } from "@/lib/ops-rules";
 import { prisma } from "@/lib/prisma";
+import { woltHomeSummary } from "@/lib/wolt";
+import { formatEur } from "@/lib/wolt-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +33,7 @@ const modules = [
   { icon: ClipboardList, title: "Dokumentacija", description: "Ugovori, potvrde i atesti" },
   { icon: Package, title: "Skladište", description: "Zalihe, inventure i normativi" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
+  { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
   { icon: CookingPot, title: "Operativa", description: "Dnevne procedure i kontrolne liste" },
 ];
 
@@ -44,12 +48,13 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
-    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
       lowStockCount(user),
       listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
+      woltHomeSummary(user),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -90,16 +95,48 @@ export default async function Home() {
                 </small>
               </div>
             </div>
+            <section className="wolt-home" aria-label="Wolt ovaj mjesec">
+              <div className="section-heading">
+                <div>
+                  <h2>Wolt</h2>
+                  <p>{wolt.ready ? "Bruto, narudžbe i neto isplata za tekući mjesec." : "Modul je spreman. Brojke kreću kad se primijeni migracija."}</p>
+                </div>
+                <Link href="/wolt">Otvori Wolt</Link>
+              </div>
+              {wolt.ready ? (
+                <div className="stats wolt-home-stats">
+                  <div className="stat">
+                    <span>UKUPAN BRUTO PROMET</span>
+                    <strong>{formatEur(wolt.grossSales)}</strong>
+                    <small>
+                      <Bike size={14} /> {wolt.brands.toLocaleString("hr-HR")} aktivnih brendova
+                    </small>
+                  </div>
+                  <div className="stat">
+                    <span>BROJ NARUDŽBI</span>
+                    <strong>{wolt.ordersCount.toLocaleString("hr-HR")}</strong>
+                    <small>Zbroj unosa ovog mjeseca</small>
+                  </div>
+                  <div className="stat">
+                    <span>NETO ZA ISPLATU</span>
+                    <strong>{formatEur(wolt.netPayout)}</strong>
+                    <small>Nakon provizije i troškova</small>
+                  </div>
+                </div>
+              ) : (
+                <p className="empty-note">Wolt tablice još nisu u bazi. Primijenite ručni SQL prije unosa. Lažni promet se ne prikazuje.</p>
+              )}
+            </section>
             <div className="section-heading">
               <div>
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">6 MODULA</span>
+              <span className="module-count">7 MODULA</span>
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Financije" ? "/finance" : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Financije" ? "/finance" : title === "Wolt" ? "/wolt" : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
@@ -136,7 +173,7 @@ export default async function Home() {
               <div>
                 <strong>Prijava i ovlasti rade na poslužitelju</strong>
                 <p>
-                  Skladište, financije, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke.
+                  Skladište, financije, Wolt, raspored, sati, zadaci, dokumenti i obavijesti rade unutar vaše tvrtke.
                   {lowStock > 0 ? ` Artikala ispod minimalne zalihe: ${lowStock}.` : ""}
                   {expiringDocuments > 0 ? ` Dokumenata kojima rok istječe ili je istekao: ${expiringDocuments}.` : ""}
                 </p>
