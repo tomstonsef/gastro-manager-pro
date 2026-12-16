@@ -39,6 +39,46 @@ enum AttemptKind {
   SETUP
 }
 
+enum ShiftKind {
+  WORK
+  DAY_OFF
+  ANNUAL_LEAVE
+  SICK
+}
+
+enum SwapStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum TimeEntryKind {
+  CLOCK
+  OVERTIME
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum DocumentCategory {
+  EMPLOYMENT_CONTRACT
+  CONTRACT_ANNEX
+  PERSONAL
+  WORK_PERMIT
+  CERTIFICATE
+  SANITARY
+  HACCP
+  ATEST
+  DECISION
+  PERMIT
+  INSPECTION
+  SUPPLIER_CONTRACT
+  OTHER
+}
+
 model Company {
   id          String       @id @default(cuid())
   name        String
@@ -49,6 +89,12 @@ model Company {
   memberships       Membership[]
   employmentEvents  EmploymentEvent[]
   auditLogs         AuditLog[]
+  shifts            Shift[]
+  shiftSwaps        ShiftSwap[]
+  timeEntries       TimeEntry[]
+  tasks             Task[]
+  documents         Document[]
+  notices           Notice[]
 }
 
 model Location {
@@ -61,6 +107,11 @@ model Location {
   updatedAt   DateTime     @updatedAt
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   memberships Membership[]
+  shifts      Shift[]
+  timeEntries TimeEntry[]
+  tasks       Task[]
+  documents   Document[]
+  notices     Notice[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -89,6 +140,17 @@ model User {
   employmentEvents  EmploymentEvent[] @relation("SubjectEvents")
   authoredEvents    EmploymentEvent[] @relation("ActorEvents")
   auditLogs         AuditLog[]        @relation("AuditActor")
+  assignedShifts    Shift[]           @relation("ShiftAssignee")
+  createdShifts     Shift[]           @relation("ShiftAuthor")
+  swapRequests      ShiftSwap[]       @relation("SwapRequester")
+  swapTargets       ShiftSwap[]       @relation("SwapTarget")
+  timeEntries       TimeEntry[]
+  assignedTasks     Task[]            @relation("TaskAssignee")
+  createdTasks      Task[]            @relation("TaskAuthor")
+  documents         Document[]        @relation("DocumentSubject")
+  uploadedDocuments Document[]        @relation("DocumentUploader")
+  documentEvents    DocumentEvent[]
+  notices           Notice[]
 }
 
 model Membership {
@@ -162,4 +224,138 @@ model AuditLog {
   actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([companyId, createdAt])
+}
+
+model Shift {
+  id         String    @id @default(cuid())
+  companyId  String
+  locationId String
+  userId     String
+  startsAt   DateTime
+  endsAt     DateTime
+  kind       ShiftKind @default(WORK)
+  notes      String?
+  createdById String?
+  createdAt  DateTime  @default(now())
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  user       User      @relation("ShiftAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy  User?     @relation("ShiftAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  swaps      ShiftSwap[]
+
+  @@index([companyId, startsAt])
+  @@index([locationId, startsAt])
+  @@index([userId, startsAt])
+}
+
+model ShiftSwap {
+  id            String     @id @default(cuid())
+  companyId     String
+  shiftId       String
+  requestedById String
+  targetUserId  String
+  status        SwapStatus @default(PENDING)
+  createdAt     DateTime   @default(now())
+  company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  shift         Shift      @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  requestedBy   User       @relation("SwapRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  target        User       @relation("SwapTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([shiftId])
+}
+
+model TimeEntry {
+  id         String        @id @default(cuid())
+  companyId  String
+  locationId String
+  userId     String
+  kind       TimeEntryKind @default(CLOCK)
+  startedAt  DateTime
+  endedAt    DateTime?
+  note       String?
+  createdAt  DateTime      @default(now())
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, startedAt])
+  @@index([userId, startedAt])
+  @@index([locationId, startedAt])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  companyId   String
+  locationId  String?
+  assigneeId  String?
+  createdById String?
+  title       String
+  details     String?
+  dueOn       DateTime?  @db.Date
+  status      TaskStatus @default(OPEN)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location    Location?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy   User?      @relation("TaskAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([assigneeId, status])
+}
+
+model Document {
+  id           String           @id @default(cuid())
+  companyId    String
+  locationId   String?
+  userId       String?
+  uploadedById String?
+  category     DocumentCategory @default(OTHER)
+  title        String
+  fileName     String
+  storagePath  String
+  mimeType     String
+  sizeBytes    Int
+  expiresOn    DateTime?        @db.Date
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location     Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  user         User?            @relation("DocumentSubject", fields: [userId], references: [id], onDelete: SetNull)
+  uploadedBy   User?            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  events       DocumentEvent[]
+
+  @@index([companyId, category])
+  @@index([companyId, expiresOn])
+  @@index([userId])
+  @@index([locationId])
+}
+
+model DocumentEvent {
+  id         String   @id @default(cuid())
+  documentId String
+  actorId    String?
+  summary    String
+  createdAt  DateTime @default(now())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([documentId, createdAt])
+}
+
+model Notice {
+  id          String   @id @default(cuid())
+  companyId   String
+  locationId  String?
+  createdById String?
+  title       String
+  body        String
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location    Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([locationId])
 }

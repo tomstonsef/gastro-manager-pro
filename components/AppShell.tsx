@@ -13,7 +13,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices";
   crumb: string;
   children: ReactNode;
 }) {
@@ -45,12 +45,21 @@ export function AppShell({
         <Link className={active === "locations" ? "nav-item active" : "nav-item"} href="/locations">
           <MapPin size={18} /> Lokacije
         </Link>
-        <button className="nav-item" type="button" disabled>
+        <Link className={active === "schedule" ? "nav-item active" : "nav-item"} href="/schedule">
           <CalendarDays size={18} /> Rasporedi
-        </button>
-        <button className="nav-item" type="button" disabled>
+        </Link>
+        <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours">
+          <ClipboardList size={18} /> Radni sati
+        </Link>
+        <Link className={active === "tasks" ? "nav-item active" : "nav-item"} href="/tasks">
+          <ClipboardList size={18} /> Zadaci
+        </Link>
+        <Link className={active === "documents" ? "nav-item active" : "nav-item"} href="/documents">
           <ClipboardList size={18} /> Dokumentacija
-        </button>
+        </Link>
+        <Link className={active === "notices" ? "nav-item active" : "nav-item"} href="/notices">
+          <ClipboardList size={18} /> Obavijesti
+        </Link>
         <button className="nav-item" type="button" disabled>
           <Package size={18} /> Skladište
         </button>
@@ -94,8 +103,11 @@ export function AppShell({
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
-          <Link href="/locations">Lokacije</Link>
-          {company ? <Link href="/company">Tvrtka</Link> : null}
+          <Link href="/schedule">Raspored</Link>
+          <Link href="/hours">Sati</Link>
+          <Link href="/tasks">Zadaci</Link>
+          <Link href="/documents">Dokumenti</Link>
+          <Link href="/notices">Obavijesti</Link>
         </nav>
         <div className="page">{children}</div>
       </section>
