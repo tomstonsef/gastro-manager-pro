@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { BrandLockup } from "@/components/ZapMark";
+import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
 import { canManageCompany, canManageEmployees } from "@/lib/permissions";
@@ -22,13 +25,7 @@ export function AppShell({
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">G</div>
-          <div>
-            <strong>GASTRO</strong>
-            <span>MANAGER PRO</span>
-          </div>
-        </div>
+        <BrandLockup />
         <div className="workspace-label">RADNI PROSTOR</div>
         <Link className={active === "home" ? "nav-item active" : "nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}>
           <LayoutDashboard size={18} /> Pregled poslovanja
@@ -77,8 +74,12 @@ export function AppShell({
             </button>
           )}
           <LogoutButton />
-          <div className="profile">
-            <div className="avatar">{initials(user.fullName)}</div>
+          <div className="profile" style={user.locationAccent ? { borderTopColor: user.locationAccent } : undefined}>
+            {logoSrc(user.locationLogoKey) ? (
+              <Image className="loc-logo small" src={logoSrc(user.locationLogoKey) ?? ""} alt="" width={36} height={36} />
+            ) : (
+              <div className="avatar">{initials(user.fullName)}</div>
+            )}
             <div>
               <strong>{user.fullName}</strong>
               <span>
@@ -92,6 +93,9 @@ export function AppShell({
       <section className="content">
         <header className="topbar">
           <div className="crumb">
+            {logoSrc(user.locationLogoKey) ? (
+              <Image className="loc-logo tiny" src={logoSrc(user.locationLogoKey) ?? ""} alt="" width={22} height={22} />
+            ) : null}
             {user.companyName} <span>/</span> {crumb}
           </div>
           <div className="top-actions">

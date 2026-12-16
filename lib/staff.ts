@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { ContractType, MembershipStatus, Prisma, UserRole } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import { parseDateOnly, type EmployeeInput } from "@/lib/employee-input";
+import { normalizeAccent, normalizeLogoKey } from "@/lib/brand";
 import { eurosToCents } from "@/lib/money";
 import { canAssignRole, canEditMember, canManageCompany, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -335,13 +336,17 @@ export async function listLocations(actor: CurrentUser) {
 
 export async function saveLocation(
   actor: CurrentUser,
-  input: { id?: string; name: string; address: string; isActive: boolean },
+  input: { id?: string; name: string; address: string; isActive: boolean; logoKey: string; accentColor: string },
 ) {
   if (!canManageCompany(actor.role)) throw new StaffError("Nemate ovlast za lokacije.");
   const name = input.name.trim();
   if (name.length < 2 || name.length > 100) throw new StaffError("Naziv lokacije mora imati 2 do 100 znakova.");
   const address = input.address.trim();
   if (address.length > 200) throw new StaffError("Adresa je predugačka.");
+  const logoKey = input.logoKey.trim() ? normalizeLogoKey(input.logoKey) : null;
+  if (input.logoKey.trim() && !logoKey) throw new StaffError("Odabrani logotip nije u ponudi.");
+  const accentColor = normalizeAccent(input.accentColor);
+  if (input.accentColor.trim() && !accentColor) throw new StaffError("Boja mora biti u obliku #RRGGBB.");
   try {
     const current = input.id
       ? await prisma.location.findFirst({ where: { id: input.id, companyId: actor.companyId }, select: { id: true } })
@@ -350,10 +355,10 @@ export async function saveLocation(
     const location = current
       ? await prisma.location.update({
           where: { id: current.id },
-          data: { name, address: address || null, isActive: input.isActive },
+          data: { name, address: address || null, isActive: input.isActive, logoKey, accentColor },
         })
       : await prisma.location.create({
-          data: { companyId: actor.companyId, name, address: address || null, isActive: true },
+          data: { companyId: actor.companyId, name, address: address || null, isActive: true, logoKey, accentColor },
         });
     await prisma.auditLog.create({
       data: {

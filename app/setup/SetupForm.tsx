@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { BrandLockup } from "@/components/ZapMark";
 
 const empty = { companyName: "", locationName: "", ownerName: "", email: "", pin: "", setupToken: "" };
 
@@ -44,13 +45,7 @@ export default function SetupForm({ requireToken }: { requireToken: boolean }) {
   return (
     <main className="setup-shell">
       <section className="setup-card">
-        <div className="brand">
-          <div className="brand-mark">G</div>
-          <div>
-            <strong>GASTRO</strong>
-            <span>MANAGER PRO</span>
-          </div>
-        </div>
+        <BrandLockup />
         <div className="eyebrow">POČETNO POSTAVLJANJE</div>
         <h1>Postavite svoju tvrtku.</h1>
         <p className="setup-intro">
@@ -134,7 +129,7 @@ export default function SetupForm({ requireToken }: { requireToken: boolean }) {
             {busy ? "Postavljam sustav…" : "Kreiraj tvrtku i vlasnički račun"}
           </button>
         </form>
-        <div className="setup-foot">GASTRO MANAGER PRO · SIGURNO POČETNO POSTAVLJANJE</div>
+        <div className="setup-foot">ZAP MANAGER · SIGURNO POČETNO POSTAVLJANJE</div>
       </section>
     </main>
   );
