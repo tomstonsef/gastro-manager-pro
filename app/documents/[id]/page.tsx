@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { listSuppliers } from "@/lib/inventory";
 import { getDocument } from "@/lib/ops";
-import { DOCUMENT_LABELS } from "@/lib/ops-rules";
+import { DOCUMENT_LABELS, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         <p className="lead"><Link href="/documents">Natrag na arhivu</Link></p>
         <h1 className="page-title">{document.title}</h1>
         <p className="lead">{DOCUMENT_LABELS[document.category]} · {document.user?.fullName ?? document.supplier?.name ?? document.location?.name ?? "Tvrtka"}</p>
+        {document.restrictedToOwnerManager ? <p><span className="tag">{RESTRICTED_DOCUMENT_LABEL}</span></p> : null}
         {document.documentNumber ? <p className="lead">Broj: {document.documentNumber}</p> : null}
         {document.storagePath ? <p><a className="primary setup-link" href={`/api/documents/${document.id}`}>Preuzmi datoteku</a></p> : <p className="empty-note">Nema prenesene datoteke.</p>}
         {error ? <div className="form-error">{error}</div> : null}

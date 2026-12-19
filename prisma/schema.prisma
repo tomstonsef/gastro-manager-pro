@@ -71,6 +71,7 @@ enum DocumentCategory {
   RACUN_DOBAVLJAC
   REZIJE
   ATEST_DOZVOLA
+  EVIDENCIJA_RADA
   OSTALO
   EMPLOYMENT_CONTRACT
   CONTRACT_ANNEX
@@ -392,6 +393,7 @@ model Document {
   issueDate      DateTime?        @db.Date
   expiresOn      DateTime?        @db.Date
   notes          String?
+  restrictedToOwnerManager Boolean @default(false)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
