@@ -17,6 +17,12 @@ import {
   weekdayMonday,
   zagrebToday,
 } from "../lib/hours-view.ts";
+import {
+  attendanceLocationIds,
+  attendanceOwnOnly,
+  canMutateTimeEntry,
+  employeeMayMutateWorkDate,
+} from "../lib/hours-access.ts";
 import { canDeleteTimeEntry } from "../lib/permissions.ts";
 
 const HOLIDAYS = [
@@ -76,4 +82,28 @@ test("owners, admins and managers delete any entry; employees delete only their 
   assert.equal(canDeleteTimeEntry({ id: "lead", role: "MANAGER" }, { userId: "ana" }), true);
   assert.equal(canDeleteTimeEntry({ id: "ana", role: "EMPLOYEE" }, { userId: "ana" }), true);
   assert.equal(canDeleteTimeEntry({ id: "ana", role: "EMPLOYEE" }, { userId: "ivo" }), false);
+});
+
+test("employees only see their own attendance and managers stay inside assigned locations", () => {
+  const employee = { id: "ana", role: "EMPLOYEE" as const, locationIds: ["loc-1"], managesAllLocations: false };
+  const manager = { id: "lead", role: "MANAGER" as const, locationIds: ["loc-1"], managesAllLocations: false };
+  const owner = { id: "own", role: "OWNER" as const, locationIds: ["loc-1", "loc-2"], managesAllLocations: true };
+  assert.equal(attendanceOwnOnly(employee), true);
+  assert.equal(attendanceOwnOnly(manager), false);
+  assert.deepEqual(attendanceLocationIds(manager), ["loc-1"]);
+  assert.deepEqual(attendanceLocationIds(manager, "loc-1"), ["loc-1"]);
+  assert.deepEqual(attendanceLocationIds(manager, "loc-2"), []);
+  assert.equal(attendanceLocationIds(owner), null);
+  assert.deepEqual(attendanceLocationIds(owner, "loc-2"), ["loc-2"]);
+});
+
+test("employees cannot rewrite historical hours or overtime", () => {
+  const startedYesterday = new Date("2026-12-18T08:00:00.000Z");
+  const startedToday = new Date("2026-12-19T08:00:00.000Z");
+  const now = new Date("2026-12-19T12:00:00.000Z");
+  assert.equal(employeeMayMutateWorkDate("2026-12-18", "2026-12-19"), false);
+  assert.equal(employeeMayMutateWorkDate("2026-12-19", "2026-12-19"), true);
+  assert.equal(canMutateTimeEntry({ id: "ana", role: "EMPLOYEE" }, { userId: "ana", startedAt: startedYesterday }, now), false);
+  assert.equal(canMutateTimeEntry({ id: "ana", role: "EMPLOYEE" }, { userId: "ana", startedAt: startedToday }, now), true);
+  assert.equal(canMutateTimeEntry({ id: "lead", role: "MANAGER" }, { userId: "ana", startedAt: startedYesterday }, now), true);
 });

@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma, type GoodsReceiptStatus } from "@prisma/client";
+import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth";
 import { documentWhere } from "@/lib/document-access";
 import { applyDelta, movementDelta, roundQty } from "@/lib/inventory-rules";
@@ -12,6 +13,9 @@ import {
   canCreateGoodsReceipt,
   canEditGoodsReceipt,
   canRejectGoodsReceipt,
+  employeeCanEditReceipt,
+  employeeCanSeeReceipt,
+  employeeReceiptVisibility,
   displaySupplier,
   lineTotals,
   monthBounds,
@@ -40,6 +44,16 @@ function inScope(actor: CurrentUser, locationId: string) {
 
 function locationFilter(actor: CurrentUser) {
   return actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } };
+}
+
+function receiptVisibility(actor: CurrentUser) {
+  return actor.role === "EMPLOYEE" ? employeeReceiptVisibility(actor.id) : {};
+}
+
+function assertReceiptVisible(actor: CurrentUser, receipt: { createdById: string | null; status: string }) {
+  if (actor.role === "EMPLOYEE" && !employeeCanSeeReceipt(actor.id, { createdById: receipt.createdById, status: receipt.status as ReceiptStatus })) {
+    throw new PrimkeError("Primka nije pronađena.");
+  }
 }
 
 async function ownLocation(actor: CurrentUser, locationId: string) {
@@ -138,20 +152,25 @@ export type ReceiptListFilter = {
 export async function listReceipts(actor: CurrentUser, filter: ReceiptListFilter) {
   const receipts = await prisma.goodsReceipt.findMany({
     where: {
-      companyId: actor.companyId,
-      ...locationFilter(actor),
-      ...(filter.status ? { status: filter.status } : {}),
-      ...(filter.locationId ? { locationId: filter.locationId } : {}),
-      ...(filter.supplierId ? { supplierId: filter.supplierId } : {}),
-      ...(filter.q
-        ? {
-            OR: [
-              { receiptNumber: { contains: filter.q, mode: "insensitive" } },
-              { invoiceNumber: { contains: filter.q, mode: "insensitive" } },
-              { supplierName: { contains: filter.q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      AND: [
+        {
+          companyId: actor.companyId,
+          ...locationFilter(actor),
+          ...receiptVisibility(actor),
+          ...(filter.status ? { status: filter.status } : {}),
+          ...(filter.locationId ? { locationId: filter.locationId } : {}),
+          ...(filter.supplierId ? { supplierId: filter.supplierId } : {}),
+        },
+        ...(filter.q
+          ? [{
+              OR: [
+                { receiptNumber: { contains: filter.q, mode: "insensitive" as const } },
+                { invoiceNumber: { contains: filter.q, mode: "insensitive" as const } },
+                { supplierName: { contains: filter.q, mode: "insensitive" as const } },
+              ],
+            }]
+          : []),
+      ],
     },
     include: {
       location: { select: { name: true } },
@@ -172,7 +191,7 @@ export async function listReceipts(actor: CurrentUser, filter: ReceiptListFilter
 
 export async function receiptSummary(actor: CurrentUser, today: string) {
   const bounds = monthBounds(today);
-  const scoped = { companyId: actor.companyId, ...locationFilter(actor) };
+  const scoped = { companyId: actor.companyId, ...locationFilter(actor), ...receiptVisibility(actor) };
   const [pending, approved, bookedMonth] = await Promise.all([
     prisma.goodsReceipt.count({ where: { ...scoped, status: "PENDING_APPROVAL" } }),
     prisma.goodsReceipt.count({ where: { ...scoped, status: "APPROVED" } }),
@@ -199,7 +218,7 @@ export async function receiptSummary(actor: CurrentUser, today: string) {
 
 export async function getReceipt(actor: CurrentUser, id: string) {
   const receipt = await prisma.goodsReceipt.findFirst({
-    where: { id, companyId: actor.companyId, ...locationFilter(actor) },
+    where: { id, companyId: actor.companyId, ...locationFilter(actor), ...receiptVisibility(actor) },
     include: {
       location: { select: { id: true, name: true } },
       supplier: { select: { id: true, name: true } },
@@ -262,6 +281,10 @@ export async function saveReceipt(actor: CurrentUser, input: {
     });
     if (!current) throw new PrimkeError("Primka nije pronađena.");
     inScope(actor, current.locationId);
+    assertReceiptVisible(actor, current);
+    if (actor.role === "EMPLOYEE" && !employeeCanEditReceipt(actor.id, { createdById: current.createdById, status: current.status as ReceiptStatus })) {
+      throw new PrimkeError("Možete uređivati samo vlastiti nacrt ili odbijenu primku.");
+    }
     if (!canEditGoodsReceipt(current.status as ReceiptStatus)) {
       throw new PrimkeError("Primka se može uređivati samo dok je nacrt ili odbijena.");
     }
@@ -291,6 +314,7 @@ export async function saveReceipt(actor: CurrentUser, input: {
         },
       });
     });
+    await writeAudit(actor, "PRIMKA_UPDATE", "GoodsReceipt", current.id, `Primka ${current.receiptNumber} je ažurirana.`);
     return current.id;
   }
 
@@ -317,9 +341,10 @@ export async function saveReceipt(actor: CurrentUser, input: {
             createdById: actor.id,
             items: { create: lines.map(({ totals: _totals, ...line }) => line) },
           },
-          select: { id: true },
+          select: { id: true, receiptNumber: true },
         });
       });
+      await writeAudit(actor, "PRIMKA_CREATE", "GoodsReceipt", created.id, `Primka ${created.receiptNumber} je spremljena.`);
       return created.id;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && attempt < 4) continue;
@@ -336,6 +361,7 @@ async function loadForAction(actor: CurrentUser, id: string) {
   });
   if (!receipt) throw new PrimkeError("Primka nije pronađena.");
   inScope(actor, receipt.locationId);
+  assertReceiptVisible(actor, receipt);
   return receipt;
 }
 
@@ -356,6 +382,7 @@ export async function submitReceipt(actor: CurrentUser, id: string) {
       rejectionReason: null,
     },
   });
+  await writeAudit(actor, "PRIMKA_SUBMIT", "GoodsReceipt", receipt.id, `Primka ${receipt.receiptNumber} je poslana na odobrenje.`);
 }
 
 export async function approveReceipt(actor: CurrentUser, id: string) {
@@ -378,6 +405,7 @@ export async function approveReceipt(actor: CurrentUser, id: string) {
     },
   });
   if (updated.count !== 1) throw new PrimkeError("Primka više nije na čekanju odobrenja.");
+  await writeAudit(actor, "PRIMKA_APPROVE", "GoodsReceipt", receipt.id, `Primka ${receipt.receiptNumber} je odobrena.`);
 }
 
 export async function rejectReceipt(actor: CurrentUser, id: string, reason: string) {
@@ -402,6 +430,7 @@ export async function rejectReceipt(actor: CurrentUser, id: string, reason: stri
     },
   });
   if (updated.count !== 1) throw new PrimkeError("Primka više nije na čekanju odobrenja.");
+  await writeAudit(actor, "PRIMKA_REJECT", "GoodsReceipt", receipt.id, `Primka ${receipt.receiptNumber} je odbijena.`);
 }
 
 export async function bookReceipt(actor: CurrentUser, id: string) {
@@ -459,6 +488,16 @@ export async function bookReceipt(actor: CurrentUser, id: string) {
         },
       });
     }
+    await tx.auditLog.create({
+      data: {
+        companyId: actor.companyId,
+        actorId: actor.id,
+        action: "PRIMKA_BOOK",
+        entityType: "GoodsReceipt",
+        entityId: receipt.id,
+        summary: `Primka ${receipt.receiptNumber} je unesena na skladište.`,
+      },
+    });
   });
 }
 

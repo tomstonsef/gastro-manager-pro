@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { defaultRestrictedToOwnerManager } from "@/lib/document-access";
 import { DOCUMENT_ACCEPT, DOCUMENT_LABELS, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 
 export function UploadForm({
@@ -19,7 +20,8 @@ export function UploadForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState("OSTALO");
-  const [restricted, setRestricted] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [restricted, setRestricted] = useState(true);
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -44,7 +46,7 @@ export function UploadForm({
           onChange={(event) => {
             const next = event.target.value;
             setCategory(next);
-            if (next === "EVIDENCIJA_RADA") setRestricted(true);
+            setRestricted(defaultRestrictedToOwnerManager({ category: next, userId }));
           }}
         >
           {Object.entries(DOCUMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -70,7 +72,18 @@ export function UploadForm({
         <select name="locationId" defaultValue=""><option value="">Nije vezano uz lokaciju</option>{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select>
       </label>
       <label>Zaposlenik
-        <select name="userId" defaultValue=""><option value="">Nije vezano uz zaposlenika</option>{people.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select>
+        <select
+          name="userId"
+          value={userId}
+          onChange={(event) => {
+            const next = event.target.value;
+            setUserId(next);
+            setRestricted(defaultRestrictedToOwnerManager({ category, userId: next }));
+          }}
+        >
+          <option value="">Nije vezano uz zaposlenika</option>
+          {people.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
+        </select>
       </label>
       <label>Dobavljač
         <select name="supplierId" defaultValue=""><option value="">Nije vezano uz dobavljača</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select>

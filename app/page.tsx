@@ -17,7 +17,7 @@ import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
-import { canManageEmployees } from "@/lib/permissions";
+import { canManageEmployees, canManageWolt } from "@/lib/permissions";
 import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { lowStockCount } from "@/lib/inventory";
 import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
@@ -51,13 +51,14 @@ export default async function Home() {
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, ...membershipLocationWhere(user.locationIds) } } };
+    const showWolt = canManageWolt(user.role);
     const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
       lowStockCount(user),
       listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
-      woltHomeSummary(user),
+      showWolt ? woltHomeSummary(user) : Promise.resolve({ ready: false as const }),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -98,6 +99,7 @@ export default async function Home() {
                 </small>
               </div>
             </div>
+            {showWolt ? (
             <section className="wolt-home" aria-label="Wolt ovaj mjesec">
               <div className="section-heading">
                 <div>
@@ -130,6 +132,7 @@ export default async function Home() {
                 <p className="empty-note">Wolt tablice još nisu u bazi. Primijenite ručni SQL prije unosa. Lažni promet se ne prikazuje.</p>
               )}
             </section>
+            ) : null}
             <div className="section-heading">
               <div>
                 <h2>Moduli poslovanja</h2>
@@ -139,7 +142,7 @@ export default async function Home() {
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? "/wolt" : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
                 const ready = Boolean(href);
                 const body = (
                   <>

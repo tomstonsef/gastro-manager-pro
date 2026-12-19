@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeAudit } from "@/lib/audit";
 import { authenticateSlinavacRequest } from "@/lib/slinavci-access";
 import { getSlinavacByIdForWebhook, getSlinavacRecord, SlinavciError } from "@/lib/slinavci";
 import { downloadDocumentBytes, storageConfigured, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
@@ -26,6 +27,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       bytes = await downloadDocumentBytes(receipt.storageKey);
     } catch {
       return jsonError("Datoteka nije dohvaćena iz arhive.", 502);
+    }
+    if (auth.kind === "session") {
+      await writeAudit(auth.user, "SLINAVAC_DOWNLOAD", "RetailReceipt", receipt.id, "Preuzet slinavac.");
     }
     return new NextResponse(new Uint8Array(bytes), {
       headers: {

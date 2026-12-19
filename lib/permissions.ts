@@ -61,7 +61,7 @@ export function canEditMember(actor: UserRole, target: UserRole): boolean {
   return RANK[actor] >= RANK[target];
 }
 
-/** TimeEntry has no approval column, so an employee may delete every entry that belongs to them. */
+/** Ownership check used by the hours board before the historical-day rule is applied. */
 export function canDeleteTimeEntry(actor: { id: string; role: UserRole }, entry: { userId: string }): boolean {
   if (canManageEmployees(actor.role)) return true;
   return actor.id === entry.userId;

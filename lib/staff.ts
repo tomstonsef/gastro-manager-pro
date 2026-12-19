@@ -339,7 +339,7 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
           data: { locationId, role: input.role as UserRole, status: nextStatus },
         });
         await syncMembershipLocations(tx, membership.id, nextLocationIds);
-        if (nextStatus !== "ACTIVE") {
+        if (nextStatus !== "ACTIVE" || pinHash) {
           await tx.session.deleteMany({ where: { userId: existing.id } });
         }
       }

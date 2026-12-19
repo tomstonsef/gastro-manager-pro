@@ -31,7 +31,9 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
         <h1 className="page-title">Promet skladišta</h1>
         <InventoryNav current="/inventory/movements" />
         {query.error ? <div className="form-error">{query.error}</div> : null}
-        <p className="lead"><Link href={`/api/inventory/export${kind ? `?kind=${kind}` : ""}`}>Izvoz CSV</Link></p>
+        {canManageInventory(user.role) ? (
+          <p className="lead"><Link href={`/api/inventory/export${kind ? `?kind=${kind}` : ""}`}>Izvoz CSV</Link></p>
+        ) : null}
         <form className="inline-form" method="get">
           <select name="kind" defaultValue={kind ?? ""}>
             <option value="">Sve vrste</option>

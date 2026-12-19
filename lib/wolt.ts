@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
+import { writeAudit } from "@/lib/audit";
 import { isMissingRelation } from "@/lib/errors";
 import { zagrebDay } from "@/lib/ops-rules";
 import { canManageWolt } from "@/lib/permissions";
@@ -35,6 +36,10 @@ export function woltStatus(error: WoltError): number {
   if (error.message.includes("ovlast") || error.message.includes("opsegu")) return 403;
   if (error.message.includes("već postoje") || error.message.includes("već postoji")) return 409;
   return 400;
+}
+
+function assertReader(actor: CurrentUser) {
+  if (!canManageWolt(actor.role)) throw new WoltError("Nemate ovlast za Wolt financije.");
 }
 
 function assertWriter(actor: CurrentUser) {
@@ -94,6 +99,7 @@ async function ownBrand(actor: CurrentUser, brandId: string) {
 }
 
 export async function woltHomeSummary(actor: CurrentUser): Promise<{ ready: true; grossSales: number; ordersCount: number; netPayout: number; brands: number } | { ready: false }> {
+  if (!canManageWolt(actor.role)) return { ready: false };
   try {
     const today = zagrebDay(new Date());
     const range = utcRange(monthBounds(today).from, monthBounds(today).to);
@@ -119,6 +125,7 @@ export async function woltHomeSummary(actor: CurrentUser): Promise<{ ready: true
 }
 
 export async function loadWolt(actor: CurrentUser, filter: { from: string; to: string; brandId?: string; locationId?: string }) {
+  assertReader(actor);
   const range = utcRange(filter.from, filter.to);
   const locationFilter = filter.locationId ? { locationId: filter.locationId } : {};
   const [brandRows, entryRows, companyBrandCount] = await Promise.all([
@@ -229,6 +236,7 @@ export async function createWoltBrand(actor: CurrentUser, input: BrandDraft) {
       },
       select: { id: true },
     });
+    await writeAudit(actor, "WOLT_BRAND_CREATE", "WoltBrand", created.id, `Wolt brend „${input.name}” je dodan.`);
     return created.id;
   } catch (error) {
     rethrowKnown(error);
@@ -257,6 +265,7 @@ export async function setupZapWoltBrands(actor: CurrentUser, locationId: string)
         });
       }
     });
+    await writeAudit(actor, "WOLT_BRAND_SETUP", "WoltBrand", location.id, "ZAP Wolt brendovi su postavljeni.");
   } catch (error) {
     if (error instanceof WoltError) throw error;
     rethrowKnown(error);
@@ -283,6 +292,7 @@ export async function updateWoltBrand(actor: CurrentUser, id: string, patch: Par
         notes: patch.notes === undefined ? current.notes : patch.notes,
       },
     });
+    await writeAudit(actor, "WOLT_BRAND_UPDATE", "WoltBrand", current.id, `Wolt brend „${name}” je ažuriran.`);
   } catch (error) {
     rethrowKnown(error);
   }
@@ -292,6 +302,7 @@ export async function deleteWoltBrand(actor: CurrentUser, id: string) {
   assertWriter(actor);
   const current = await ownBrand(actor, id);
   await prisma.woltBrand.delete({ where: { id: current.id } });
+  await writeAudit(actor, "WOLT_BRAND_DELETE", "WoltBrand", current.id, `Wolt brend „${current.name}” je obrisan.`);
 }
 
 export async function createWoltEntry(actor: CurrentUser, input: EntryDraft) {
@@ -316,6 +327,7 @@ export async function createWoltEntry(actor: CurrentUser, input: EntryDraft) {
     },
     select: { id: true },
   });
+  await writeAudit(actor, "WOLT_ENTRY_CREATE", "WoltEntry", created.id, `Wolt unos za ${input.entryDate} je dodan.`);
   return created.id;
 }
 
@@ -360,6 +372,7 @@ export async function updateWoltEntry(actor: CurrentUser, id: string, patch: Ent
       note: patch.note === undefined ? current.note : patch.note,
     },
   });
+  await writeAudit(actor, "WOLT_ENTRY_UPDATE", "WoltEntry", current.id, "Wolt unos je ažuriran.");
 }
 
 export async function deleteWoltEntry(actor: CurrentUser, id: string) {
@@ -371,4 +384,5 @@ export async function deleteWoltEntry(actor: CurrentUser, id: string) {
   if (!current) throw new WoltError("Unos nije pronađen.");
   inScope(actor, current.locationId ?? current.brand.locationId);
   await prisma.woltEntry.delete({ where: { id: current.id } });
+  await writeAudit(actor, "WOLT_ENTRY_DELETE", "WoltEntry", current.id, "Wolt unos je obrisan.");
 }

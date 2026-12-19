@@ -6,7 +6,6 @@ import { LoginForm } from "./LoginForm";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
-import { highestRole, ROLE_LABELS } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -61,35 +60,16 @@ export default async function LoginPage({
       );
     }
 
-    const users = await prisma.user.findMany({
-      where: { memberships: { some: { companyId: selected.id, status: "ACTIVE" } } },
-      select: {
-        id: true,
-        fullName: true,
-        memberships: { where: { companyId: selected.id, status: "ACTIVE" }, select: { role: true } },
-      },
-      orderBy: { fullName: "asc" },
-    });
-
-    const employees = users.map((user) => {
-      const role = highestRole(user.memberships.map((membership) => membership.role));
-      return { id: user.id, fullName: user.fullName, roleLabel: ROLE_LABELS[role] };
-    });
-
     return (
       <main className="setup-shell">
         <section className="setup-card">
           <BrandLockup />
           <div className="eyebrow">PRIJAVA · {selected.name.toLocaleUpperCase("hr-HR")}</div>
-          <h1>Unesite svoj PIN.</h1>
+          <h1>Prijavite se.</h1>
           <p className="setup-intro">
-            Odaberite svoje ime i upišite osobni PIN. Nakon pet pogrešnih pokušaja prijava se zaključava na 15 minuta.
+            Upišite e-mail ili ime i prezime te osobni PIN. Nakon pet pogrešnih pokušaja prijava se zaključava na 15 minuta.
           </p>
-          {employees.length === 0 ? (
-            <p className="setup-intro">Nema aktivnih korisnika za ovu tvrtku.</p>
-          ) : (
-            <LoginForm employees={employees} />
-          )}
+          <LoginForm companyId={selected.id} />
           <div className="setup-foot">ZAP MANAGER · PIN PRIJAVA</div>
         </section>
       </main>

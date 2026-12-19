@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { defaultRestrictedToOwnerManager } from "@/lib/document-access";
 import { DOCUMENT_ACCEPT, DOCUMENT_LABELS, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 
 export function EmployeeDocumentForm({
@@ -17,7 +18,7 @@ export function EmployeeDocumentForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState("OSTALO");
-  const [restricted, setRestricted] = useState(false);
+  const [restricted, setRestricted] = useState(() => defaultRestrictedToOwnerManager({ category: "OSTALO", userId }));
   const returnTo = `/employees/${userId}`;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -48,7 +49,7 @@ export function EmployeeDocumentForm({
           onChange={(event) => {
             const next = event.target.value;
             setCategory(next);
-            if (next === "EVIDENCIJA_RADA") setRestricted(true);
+            setRestricted(defaultRestrictedToOwnerManager({ category: next, userId }));
           }}
         >
           {Object.entries(DOCUMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

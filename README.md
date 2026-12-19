@@ -7,11 +7,11 @@ Faza 1 pokriva stabilizaciju: prijavu PIN-om, sesiju, jednokratni setup, Prisma 
 ## Što aplikacija već radi
 
 - Jednokratni setup tvrtke, prve lokacije i vlasnika
-- PIN prijava (4–6 znamenki) uz odabir zaposlenika unutar tvrtke
+- PIN prijava (4–6 znamenki) e-mailom ili imenom i prezimenom unutar tvrtke, bez javnog popisa zaposlenika
 - bcrypt sažetak PIN-a, JWT u HTTP-only kolačiću i opoziv sesije u bazi
 - Zaključavanje nakon 5 pogrešnih PIN-ova (15 minuta) i ograničenje pokušaja po adresi
 - Odjava, isteka sesije nakon 7 dana i nakon 8 sati neaktivnosti
-- Uloge `OWNER`, `ADMIN`, `MANAGER`, `EMPLOYEE` i izolacija popisa za prijavu po tvrtki
+- Uloge `OWNER`, `ADMIN`, `MANAGER`, `EMPLOYEE` i prijava bez izlaganja internog popisa korisnika
 
 ## Lokalno pokretanje
 

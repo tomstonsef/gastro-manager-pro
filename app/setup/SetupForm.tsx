@@ -29,7 +29,11 @@ export default function SetupForm({ requireToken }: { requireToken: boolean }) {
       const login = await fetch("/api/auth/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: result.userId, pin: values.pin }),
+        body: JSON.stringify({
+          identifier: values.email.trim() || values.ownerName,
+          companyId: result.companyId,
+          pin: values.pin,
+        }),
       });
       if (!login.ok) {
         window.location.href = "/login";

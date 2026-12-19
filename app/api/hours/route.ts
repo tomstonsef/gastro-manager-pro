@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError, safeErrorLog } from "@/lib/errors";
+import { attendanceLocationIds } from "@/lib/hours-access";
 import { loadAttendance, mapEntry } from "@/lib/hours";
 import { parseApiRange, zagrebToday } from "@/lib/hours-view";
 import { OpsError, saveGridTimeEntry } from "@/lib/ops";
@@ -20,7 +21,8 @@ export async function GET(request: Request) {
     const range = parseApiRange(url.searchParams.get("from"), url.searchParams.get("to"), zagrebToday());
     if (!range.ok) return NextResponse.json({ error: range.error }, { status: 400, headers: NO_STORE });
     const locationId = url.searchParams.get("locationId")?.trim() || undefined;
-    if (locationId && !actor.managesAllLocations && !actor.locationIds.includes(locationId)) {
+    const scopedLocations = attendanceLocationIds(actor, locationId);
+    if (locationId && scopedLocations && scopedLocations.length === 0) {
       return NextResponse.json({ error: "Lokacija nije u vašem opsegu." }, { status: 403, headers: NO_STORE });
     }
     return NextResponse.json(await loadAttendance(actor, range.from, range.to, locationId), { headers: NO_STORE });
@@ -65,7 +67,7 @@ function readBody(input: unknown): { ok: true; value: Parameters<typeof saveGrid
 
 function failure(error: unknown) {
   if (error instanceof OpsError) {
-    const status = error.message.includes("nije pronađena") ? 404 : /ovlast|vlastit/.test(error.message) ? 403 : 400;
+    const status = error.message.includes("nije pronađena") ? 404 : /ovlast|vlastit|Prošle|opsegu/.test(error.message) ? 403 : 400;
     return NextResponse.json({ error: error.message }, { status, headers: NO_STORE });
   }
   if (isDatabaseUnavailable(error)) {

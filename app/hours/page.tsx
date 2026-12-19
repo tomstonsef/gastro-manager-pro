@@ -50,11 +50,13 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
     return (
       <AppShell user={user} active="hours" crumb="Radni sati">
         <div className="eyebrow">RADNI SATI</div>
-        <h1 className="page-title">Zajednička tablica evidencije</h1>
+        <h1 className="page-title">{manager ? "Zajednička tablica evidencije" : "Moja evidencija radnog vremena"}</h1>
         <p className="lead">
-          {view === "month"
-            ? "Svi dani odabranog mjeseca i zbroj sati po zaposleniku."
-            : "Prikaz ide po dva tjedna, od ponedjeljka do nedjelje."}{" "}
+          {manager
+            ? view === "month"
+              ? "Svi dani odabranog mjeseca i zbroj sati po zaposleniku."
+              : "Prikaz ide po dva tjedna, od ponedjeljka do nedjelje."
+            : "Vidite samo vlastite sate, bilješke i oznake dopusta ili bolovanja."}{" "}
           <Link href={`/api/hours/export?from=${range.from}&to=${range.to}`}>Izvoz CSV</Link>
         </p>
         {clock ? <p className="form-ok">Dolazak je otvoren od {zagrebTime(clock.startedAt)} ({clock.location.name}).</p> : null}
@@ -86,7 +88,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
         <p className="hours-scope">
           {manager
             ? "Kliknite ćeliju bilo kojeg zaposlenika da upišete, izmijenite ili obrišete taj dan."
-            : "Kliknite dan u svom redu da upišete ili izmijenite svoje sate."}
+            : "Danas možete upisati ili ispraviti vlastite sate. Prošle dane mijenja samo vlasnik ili voditelj."}
         </p>
         <HoursBoard
           view={view}
@@ -97,6 +99,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
           locations={locations}
           currentUserId={user.id}
           canManage={manager}
+          today={today}
           periodLabel={label}
         />
         <section className="history">
