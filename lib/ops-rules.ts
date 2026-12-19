@@ -5,6 +5,8 @@ export const DOCUMENT_TYPE_ERROR = "Dozvoljeni su PDF, XLSX, JPG, PNG i WEBP do 
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 export const EXPIRY_WARNING_DAYS = 30;
 export const RESTRICTED_DOCUMENT_LABEL = "Samo vlasnik i voditelj";
+export const EMPLOYEE_DOCUMENT_PASSWORD_NOTICE =
+  "Zaštita osobnih podataka: svaki dokument koji preuzmete automatski je zaštićen lozinkom — za otvaranje upišite svoj OIB (11 znamenki).";
 
 export const SHIFT_LABELS = {
   WORK: "Radna smjena",

@@ -17,7 +17,12 @@ export type DocumentAccessRecord = {
   userId: string | null;
   locationId: string | null;
   restrictedToOwnerManager: boolean;
+  category?: string | null;
 };
+
+export function canSeeWorkTimeEvidence(role: UserRole): boolean {
+  return canSeeRestrictedDocuments(role);
+}
 
 /** Restricted archive rows stay with OWNER and MANAGER. ADMIN keeps existing archive access. */
 export function canSeeRestrictedDocuments(role: UserRole): boolean {
@@ -42,7 +47,13 @@ export function documentWhere(
     ];
   }
   if (!canSeeRestrictedDocuments(actor.role)) access.restrictedToOwnerManager = false;
-  if (filter.category) access.category = filter.category;
+  if (!canSeeWorkTimeEvidence(actor.role)) {
+    if (filter.category === "EVIDENCIJA_RADA") access.id = "___none___";
+    else if (filter.category) access.category = filter.category;
+    else access.category = { not: "EVIDENCIJA_RADA" };
+  } else if (filter.category) {
+    access.category = filter.category;
+  }
   if (filter.q) access.title = { contains: filter.q, mode: "insensitive" };
   if (filter.expiring) {
     const until = parseDateOnly(addIsoDays(zagrebDay(new Date()), EXPIRY_WARNING_DAYS));
@@ -54,6 +65,7 @@ export function documentWhere(
 export function documentVisibleTo(actor: DocumentAccessActor, document: DocumentAccessRecord): boolean {
   if (document.companyId !== actor.companyId) return false;
   if (document.restrictedToOwnerManager && !canSeeRestrictedDocuments(actor.role)) return false;
+  if (document.category === "EVIDENCIJA_RADA" && !canSeeWorkTimeEvidence(actor.role)) return false;
   if (!canManageEmployees(actor.role)) {
     if (document.userId === actor.id) return true;
     return document.userId === null && !!document.locationId && actor.locationIds.includes(document.locationId);

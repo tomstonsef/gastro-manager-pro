@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./tests/register.mts --test tests/phase1.test.mts tests/hours.test.mts tests/wolt.test.mts tests/locations.test.mts tests/pwa.test.mts tests/documents.test.mts tests/primke.test.mts",
+    "test": "node --experimental-strip-types --import ./tests/register.mts --test tests/phase1.test.mts tests/hours.test.mts tests/wolt.test.mts tests/locations.test.mts tests/pwa.test.mts tests/documents.test.mts tests/primke.test.mts tests/oib-encryption.test.mts",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
@@ -20,6 +20,7 @@
     "check:env": "node scripts/check-env.mjs"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@prisma/client": "^6.19.0",
     "@supabase/supabase-js": "^2.120.1",
     "bcryptjs": "^3.0.2",

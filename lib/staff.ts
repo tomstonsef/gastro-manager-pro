@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { ContractType, MembershipStatus, Prisma, UserRole } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import { parseDateOnly, type EmployeeInput } from "@/lib/employee-input";
+import { normalizeOib } from "@/lib/oib";
 import { normalizeAccent, normalizeLogoKey } from "@/lib/brand";
 import {
   actorMembershipScope,
@@ -116,6 +117,7 @@ export async function listEmployees(actor: CurrentUser, archived: boolean) {
       fullName: true,
       phone: true,
       jobTitle: true,
+      oib: true,
       memberships: {
         where: { companyId: actor.companyId },
         select: {
@@ -137,6 +139,7 @@ export async function listEmployees(actor: CurrentUser, archived: boolean) {
         fullName: employee.fullName,
         phone: employee.phone,
         jobTitle: employee.jobTitle,
+        oib: employee.oib ?? "",
         role: membership.role,
         status: membership.status,
         locationId: primaryLocationId(assignedLocationIds(membership)) ?? "",
@@ -178,6 +181,7 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
       salaryCents: true,
       startedOn: true,
       endedOn: true,
+      oib: true,
       memberships: {
         where: { companyId: actor.companyId },
         select: { role: true, status: true, ...membershipLocationSelect },
@@ -204,6 +208,7 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
     email: employee.email ?? "",
     phone: employee.phone ?? "",
     jobTitle: employee.jobTitle ?? "",
+    oib: employee.oib ?? "",
     contractType: employee.contractType ?? "",
     salaryCents: canSeeSalary(actor.role) ? employee.salaryCents : null,
     startedOn: employee.startedOn,
@@ -261,6 +266,7 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
           salaryCents: true,
           startedOn: true,
           endedOn: true,
+          oib: true,
           memberships: {
             where: { companyId: actor.companyId },
             select: { id: true, role: true, status: true, ...membershipLocationSelect },
@@ -302,6 +308,7 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
     contractType: (input.contractType || null) as ContractType | null,
     startedOn,
     endedOn: nextStatus === "ARCHIVED" && !endedOn ? new Date() : endedOn,
+    oib: normalizeOib(input.oib ?? "") || null,
     ...(salaryCents !== undefined ? { salaryCents } : {}),
     ...(pinHash ? { pinHash, failedPinAttempts: 0, pinLockedUntil: null } : {}),
   };
@@ -370,6 +377,7 @@ function changeSummary(
     jobTitle: string | null;
     contractType: ContractType | null;
     salaryCents: number | null;
+    oib: string | null;
   },
   membership: { role: UserRole; status: MembershipStatus; locationId: string | null },
   input: EmployeeInput,
@@ -385,6 +393,7 @@ function changeSummary(
   if ((existing.email ?? "") !== input.email) parts.push("e-mail");
   if ((existing.phone ?? "") !== input.phone) parts.push("telefon");
   if ((existing.jobTitle ?? "") !== input.jobTitle) parts.push("radno mjesto");
+  if ((existing.oib ?? "") !== normalizeOib(input.oib ?? "")) parts.push("OIB");
   if ((existing.contractType ?? "") !== input.contractType) parts.push("ugovor");
   if (membership.role !== input.role) parts.push(`uloga (${ROLE_LABELS[input.role]})`);
   if (previousLocationIds.join(",") !== nextLocationIds.join(",")) parts.push(`lokacije (${locationName})`);

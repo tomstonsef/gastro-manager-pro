@@ -20,6 +20,7 @@ export function EmployeeForm({
     email: string;
     phone: string;
     jobTitle: string;
+    oib: string;
     locationId: string;
     locationIds: string[];
     role: UserRole;
@@ -83,6 +84,10 @@ export function EmployeeForm({
       <label>
         Radno mjesto <span className="optional">neobavezno</span>
         <input name="jobTitle" maxLength={80} defaultValue={values.jobTitle} />
+      </label>
+      <label>
+        OIB <span className="optional">neobavezno, 11 znamenki — lozinka za preuzimanje dokumenata</span>
+        <input name="oib" inputMode="numeric" maxLength={11} pattern="(|[0-9]{11})" defaultValue={values.oib} placeholder="11 znamenki" />
       </label>
       <fieldset className="location-assign">
         <legend>Lokacije rada</legend>

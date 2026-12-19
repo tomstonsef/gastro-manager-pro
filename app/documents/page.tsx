@@ -9,7 +9,7 @@ import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/li
 import { listSuppliers } from "@/lib/inventory";
 import { canSetRestrictedDocuments } from "@/lib/document-access";
 import { listDocuments, listExpiryAlerts, locationsFor, peopleForLocation } from "@/lib/ops";
-import { DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, expiryState, formatHrDate, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
+import { DOCUMENT_LABELS, EMPLOYEE_DOCUMENT_PASSWORD_NOTICE, EXPIRY_WARNING_DAYS, expiryState, formatHrDate, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
 import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
 import type { DocumentCategory } from "@prisma/client";
@@ -32,13 +32,14 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <div className="eyebrow">DOKUMENTACIJA</div>
         <h1 className="page-title">Arhiva dokumenata</h1>
         <p className="lead">Ugovori, računi, atesti i sanitarne iskaznice. Datoteka nije obavezna ako bilježite samo rok. Preuzimanje ide kroz poslužitelj.</p>
+        {user.role === "EMPLOYEE" ? <p className="lead">{EMPLOYEE_DOCUMENT_PASSWORD_NOTICE}</p> : null}
         <ExpiryAlerts alerts={alerts} />
         {storageReady ? null : <div className="form-error">{STORAGE_MISSING_MESSAGE}</div>}
         <form className="inline-form" method="get">
           <input name="q" defaultValue={query.q ?? ""} placeholder="Pretraga naziva" />
           <select name="category" defaultValue={query.category ?? ""}>
             <option value="">Sve kategorije</option>
-            {Object.entries(DOCUMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(DOCUMENT_LABELS).filter(([value]) => manager || value !== "EVIDENCIJA_RADA").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <label className="check"><input type="checkbox" name="expiring" value="1" defaultChecked={query.expiring === "1"} /> Istječe u 30 dana ili je isteklo</label>
           <button className="primary" type="submit">Filtriraj</button>
