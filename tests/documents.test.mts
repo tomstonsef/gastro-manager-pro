@@ -50,6 +50,7 @@ const restrictedOwn = {
   userId: "emp-1",
   locationId: "loc-1",
   restrictedToOwnerManager: true,
+  category: "UGOVOR_RAD",
 };
 
 test("xlsx uploads are accepted and invalid types stay rejected", () => {
@@ -72,6 +73,7 @@ test("xlsx uploads are accepted and invalid types stay rejected", () => {
 test("employees cannot list or download restricted documents even when they are the subject", () => {
   const employeeWhere = documentWhere(employee, {});
   assert.equal(employeeWhere.restrictedToOwnerManager, false);
+  assert.deepEqual(employeeWhere.category, { not: "EVIDENCIJA_RADA" });
   assert.deepEqual(employeeWhere.OR, [
     { userId: "emp-1" },
     { userId: null, locationId: { in: ["loc-1"] } },
@@ -79,6 +81,30 @@ test("employees cannot list or download restricted documents even when they are 
   assert.equal(canSeeRestrictedDocuments("EMPLOYEE"), false);
   assert.equal(documentVisibleTo(employee, restrictedOwn), false);
   assert.equal(documentVisibleTo(employee, { ...restrictedOwn, restrictedToOwnerManager: false }), true);
+});
+
+test("employees cannot see EVIDENCIJA_RADA even when they are the subject and the row is unrestricted", () => {
+  const ownEvidence = {
+    companyId: "co-1",
+    userId: "emp-1",
+    locationId: "loc-1",
+    restrictedToOwnerManager: false,
+    category: "EVIDENCIJA_RADA",
+  };
+  const otherContract = {
+    companyId: "co-1",
+    userId: "emp-2",
+    locationId: "loc-1",
+    restrictedToOwnerManager: false,
+    category: "UGOVOR_RAD",
+  };
+  assert.equal(documentVisibleTo(employee, ownEvidence), false);
+  assert.equal(documentVisibleTo(employee, otherContract), false);
+  assert.equal(documentVisibleTo(employee, { ...ownEvidence, category: "PERSONAL" }), true);
+  assert.equal(documentVisibleTo(owner, ownEvidence), true);
+  assert.equal(documentVisibleTo(manager, ownEvidence), true);
+  assert.equal(documentWhere(employee, { category: "EVIDENCIJA_RADA" }).id, "___none___");
+  assert.equal(documentWhere(owner, { category: "EVIDENCIJA_RADA" }).category, "EVIDENCIJA_RADA");
 });
 
 test("owners and managers can list and download restricted documents", () => {
@@ -113,6 +139,7 @@ test("employee profile lists only that worker's documents and keeps restricted r
   assert.equal(managerWhere.restrictedToOwnerManager, undefined);
   assert.equal(adminWhere.restrictedToOwnerManager, undefined);
   assert.equal(employeeWhere.restrictedToOwnerManager, false);
+  assert.deepEqual(employeeWhere.category, { not: "EVIDENCIJA_RADA" });
   assert.equal(canSeeRestrictedDocuments("ADMIN"), true);
   assert.equal(canSetRestrictedDocuments("OWNER"), true);
   assert.equal(canSetRestrictedDocuments("MANAGER"), true);
@@ -176,6 +203,18 @@ test("employee profile and document upload wire the new archive sections and saf
   assert.match(uploadForm, /name="userId"/);
   assert.match(uploadForm, /canRestrict/);
   assert.match(uploadRoute, /safeDocumentReturnTo/);
+});
+
+test("manual SQL for employee OIB is idempotent, schema-only and records the Prisma migration", () => {
+  const migration = readFileSync(new URL("../prisma/migrations/20261219160000_user_oib_employee_docs/migration.sql", import.meta.url));
+  const manual = readFileSync(new URL("../prisma/manual/20261219160000_user_oib_employee_docs.sql", import.meta.url), "utf8");
+  const checksum = createHash("sha256").update(migration).digest("hex");
+  assert.match(manual, new RegExp(checksum));
+  assert.match(manual, /ADD COLUMN IF NOT EXISTS "oib" TEXT/);
+  assert.match(manual, /20261219160000_user_oib_employee_docs/);
+  assert.doesNotMatch(manual, /UPDATE "User"/i);
+  assert.doesNotMatch(manual, /INSERT INTO "User"/i);
+  assert.doesNotMatch(manual, /'\d{11}'/);
 });
 
 test("manual SQL for restricted documents is idempotent and records the Prisma migration", () => {

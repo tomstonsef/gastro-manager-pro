@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOptionalOib, normalizeOib } from "@/lib/oib";
 
 export const contractTypes = ["INDEFINITE", "FIXED_TERM", "STUDENT", "OCCASIONAL", "OTHER"] as const;
 export const assignableRoles = ["OWNER", "ADMIN", "MANAGER", "EMPLOYEE"] as const;
@@ -26,10 +27,14 @@ export const employeeSchema = z.object({
   salary: z.string().trim().max(12),
   pin: z.string().regex(/^$|^\d{4,6}$/),
   status: z.enum(membershipStates),
+  oib: z.string().trim().max(11).optional().default(""),
 }).superRefine((value, ctx) => {
   const ids = [...(value.locationIds ?? []), value.locationId ?? ""].map((id) => id.trim()).filter(Boolean);
   if (ids.length === 0) {
     ctx.addIssue({ code: "custom", path: ["locationIds"], message: "Odaberite barem jednu lokaciju." });
+  }
+  if (!isOptionalOib(normalizeOib(value.oib ?? ""))) {
+    ctx.addIssue({ code: "custom", path: ["oib"], message: "OIB mora imati 11 znamenki i ispravnu kontrolnu znamenku." });
   }
 });
 
@@ -58,6 +63,7 @@ export function readEmployeeForm(form: FormData) {
     salary: form.get("salary") ?? "",
     pin: form.get("pin") ?? "",
     status: form.get("status") ?? "ACTIVE",
+    oib: form.get("oib") ?? "",
   });
 }
 
@@ -83,6 +89,7 @@ export function readEmployeePayload(input: unknown) {
     salary: body.salary ?? "",
     pin: body.pin ?? "",
     status: body.status ?? "ACTIVE",
+    oib: body.oib ?? "",
   });
 }
 

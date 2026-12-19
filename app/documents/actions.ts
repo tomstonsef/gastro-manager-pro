@@ -3,9 +3,10 @@
 import { redirect } from "next/navigation";
 import type { DocumentCategory } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
+import { canSetRestrictedDocuments } from "@/lib/document-access";
 import { parseDateOnly } from "@/lib/employee-input";
 import { OpsError, updateDocument } from "@/lib/ops";
-import { DOCUMENT_LABELS } from "@/lib/ops-rules";
+import { DOCUMENT_LABELS, restrictedFlagFromForm } from "@/lib/ops-rules";
 
 export async function updateDocumentAction(form: FormData) {
   const actor = await getCurrentUser();
@@ -22,6 +23,9 @@ export async function updateDocumentAction(form: FormData) {
       supplierId: String(form.get("supplierId") ?? ""),
       documentNumber: String(form.get("documentNumber") ?? ""),
       notes: String(form.get("notes") ?? ""),
+      ...(canSetRestrictedDocuments(actor.role)
+        ? { restrictedToOwnerManager: restrictedFlagFromForm(form.getAll("restrictedToOwnerManager")) }
+        : {}),
     });
   } catch (error) {
     if (error instanceof OpsError) redirect(`/documents/${id}?error=${encodeURIComponent(error.message)}`);

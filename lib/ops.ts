@@ -583,7 +583,7 @@ export async function saveSanitaryCard(actor: CurrentUser, input: { id: string; 
   return input.id;
 }
 
-export async function updateDocument(actor: CurrentUser, id: string, input: { title: string; expiresOn: Date | null; issueDate: Date | null; category: DocumentCategory; supplierId: string; documentNumber: string; notes: string }) {
+export async function updateDocument(actor: CurrentUser, id: string, input: { title: string; expiresOn: Date | null; issueDate: Date | null; category: DocumentCategory; supplierId: string; documentNumber: string; notes: string; restrictedToOwnerManager?: boolean }) {
   if (!manages(actor)) throw new OpsError("Nemate ovlast za dokument.");
   const document = await getDocument(actor, id);
   if (!document) throw new OpsError("Dokument nije pronađen.");
@@ -600,7 +600,21 @@ export async function updateDocument(actor: CurrentUser, id: string, input: { ti
       supplierId: input.supplierId || null,
       documentNumber: input.documentNumber.trim() || null,
       notes: input.notes.trim() || null,
+      ...(input.restrictedToOwnerManager !== undefined ? { restrictedToOwnerManager: input.restrictedToOwnerManager } : {}),
       events: { create: { actorId: actor.id, summary: "Podaci dokumenta su ažurirani." } },
+    },
+  });
+}
+
+export async function updateDocumentRestriction(actor: CurrentUser, id: string, restrictedToOwnerManager: boolean) {
+  if (!manages(actor)) throw new OpsError("Nemate ovlast za dokument.");
+  const document = await getDocument(actor, id);
+  if (!document) throw new OpsError("Dokument nije pronađen.");
+  await prisma.document.update({
+    where: { id: document.id },
+    data: {
+      restrictedToOwnerManager,
+      events: { create: { actorId: actor.id, summary: restrictedToOwnerManager ? "Dokument je ograničen na vlasnika i voditelja." : "Dokument je vidljiv zaposleniku." } },
     },
   });
 }
