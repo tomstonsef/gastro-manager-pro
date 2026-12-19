@@ -1,9 +1,19 @@
 import type { NextConfig } from "next";
 
+const standalone = process.env.NEXT_STANDALONE === "1";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   serverExternalPackages: ["@prisma/client", "prisma", "@cantoo/pdf-lib"],
+  ...(standalone
+    ? {
+        output: "standalone" as const,
+        outputFileTracingIncludes: {
+          "/*": ["./prisma/**/*", "./node_modules/.prisma/**/*", "./node_modules/@prisma/engines/**/*"],
+        },
+      }
+    : {}),
   async headers() {
     return [
       {

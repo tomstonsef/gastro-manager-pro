@@ -4,6 +4,7 @@ out
 .env
 .env.*
 !.env.example
+!deploy/ubuntu/.env.ubuntu.example
 *.log
 .DS_Store
 coverage
