@@ -132,7 +132,8 @@ export function mapEntry(entry: {
 function badgeForShift(kind: ShiftKind): ShiftBadge | null {
   if (kind === "ANNUAL_LEAVE") return "GO";
   if (kind === "SICK") return "BO";
-  if (kind === "DAY_OFF") return "SD";
+  if (kind === "DAY_OFF") return "SL";
+  if (kind === "UNPAID_LEAVE") return "NP";
   return null;
 }
 

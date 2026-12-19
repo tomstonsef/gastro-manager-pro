@@ -48,7 +48,7 @@ const EPOCH_MONDAY = "2024-01-01";
 const MAX_INCLUSIVE_DAYS = 93;
 
 export type HoursView = "biweekly" | "month";
-export type ShiftBadge = "GO" | "BO" | "SD";
+export type ShiftBadge = "GO" | "BO" | "SD" | "SL" | "NP";
 
 export type AttendanceDay = {
   date: string;

@@ -67,6 +67,14 @@ export function canViewCompliance(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "MANAGER" || role === "EMPLOYEE";
 }
 
+export function canManageLeave(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canExportAccounting(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
 export function canAssignRole(actor: UserRole, target: UserRole): boolean {
   if (actor === "OWNER") return true;
   if (actor === "ADMIN") return target !== "OWNER";

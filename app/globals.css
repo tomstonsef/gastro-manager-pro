@@ -73,7 +73,13 @@ a.nav-item{text-decoration:none;color:#696d65}a.nav-item.active{color:var(--gree
 .shift-badge{display:inline-flex;min-width:1.6rem;justify-content:center;padding:1px 4px;border-radius:999px;background:var(--ink);color:#fff;font-size:10px;font-weight:700}
 .shift-GO{background:var(--emerald)}
 .shift-BO{background:#8f3d36}
-.shift-SD{background:#8a7d66}
+.shift-SD,.shift-SL{background:#8a7d66}
+.shift-NP{background:#5c5678}
+.leave-balance{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+.leave-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.leave-actions form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.accounting-check{display:grid;gap:8px;margin:12px 0}
+@media(max-width:720px){.leave-balance{grid-template-columns:1fr 1fr}}
 .hours-list{margin-top:28px}
 .hours-list-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
 .hours-list h2{margin:0;font:700 18px var(--font-display),"Josefin Sans",sans-serif}

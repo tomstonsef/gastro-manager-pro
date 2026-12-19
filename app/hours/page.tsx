@@ -83,7 +83,8 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
           <li><span className="swatch today" /> Danas</li>
           <li>GO godišnji</li>
           <li>BO bolovanje</li>
-          <li>SD slobodan dan</li>
+          <li>SL slobodan dan</li>
+          <li>NP neplaćeni dopust</li>
         </ul>
         <p className="hours-scope">
           {manager
