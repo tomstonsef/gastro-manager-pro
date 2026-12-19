@@ -141,6 +141,12 @@ model Company {
   woltEntries       WoltEntry[]
   goodsReceipts     GoodsReceipt[]
   retailReceipts    RetailReceipt[]
+  haccpEquipment    HaccpEquipment[]
+  haccpTempLogs     HaccpTempLog[]
+  haccpDeliveries   HaccpDeliveryLog[]
+  haccpChecklistTemplates HaccpChecklistTemplate[]
+  haccpChecklistRuns HaccpChecklistRun[]
+  complianceRecords ComplianceRecord[]
 }
 
 model Location {
@@ -169,6 +175,12 @@ model Location {
   woltEntries    WoltEntry[]
   goodsReceipts  GoodsReceipt[]
   retailReceipts RetailReceipt[]
+  haccpEquipment HaccpEquipment[]
+  haccpTempLogs  HaccpTempLog[]
+  haccpDeliveries HaccpDeliveryLog[]
+  haccpChecklistTemplates HaccpChecklistTemplate[]
+  haccpChecklistRuns HaccpChecklistRun[]
+  complianceRecords ComplianceRecord[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -218,6 +230,10 @@ model User {
   rejectedReceipts  GoodsReceipt[] @relation("ReceiptRejector")
   bookedReceipts    GoodsReceipt[] @relation("ReceiptBooker")
   uploadedRetailReceipts RetailReceipt[] @relation("RetailReceiptUploader")
+  haccpTempLogs          HaccpTempLog[]  @relation("HaccpTempRecorder")
+  haccpDeliveries        HaccpDeliveryLog[] @relation("HaccpDeliveryRecorder")
+  haccpChecklistRuns     HaccpChecklistRun[] @relation("HaccpChecklistRecorder")
+  complianceRecords      ComplianceRecord[] @relation("ComplianceAuthor")
 }
 
 model Membership {
@@ -475,6 +491,43 @@ enum RetailReceiptStatus {
   DRAFT_IN_REMARIS
   POSTED
   NEEDS_REVIEW
+}
+
+enum HaccpEquipmentCategory {
+  FRIDGE
+  FREEZER
+  PREP_TABLE
+  HOT_HOLD
+  OTHER
+}
+
+enum HaccpTempSlot {
+  MORNING
+  MIDDAY
+  EVENING
+}
+
+enum HaccpDeliveryDecision {
+  ACCEPTED
+  REJECTED
+}
+
+enum HaccpChecklistKind {
+  OPENING
+  CLOSING
+  WEEKLY_CLEANING
+}
+
+enum ComplianceCategory {
+  ELECTRICAL
+  GAS
+  FIRE_SAFETY
+  HOOD_VENTILATION
+  DDD
+  OCCUPATIONAL_SAFETY
+  SCALES
+  SANITARY
+  PERMITS_OTHER
 }
 
 model Supplier {
@@ -772,4 +825,166 @@ model RetailReceipt {
   @@index([companyId, status])
   @@index([locationId])
   @@index([uploadedById])
+}
+
+model HaccpEquipment {
+  id         String                  @id @default(cuid())
+  companyId  String
+  locationId String
+  name       String
+  category   HaccpEquipmentCategory
+  minTempC   Decimal?                @db.Decimal(5, 1)
+  maxTempC   Decimal?                @db.Decimal(5, 1)
+  isActive   Boolean                 @default(true)
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+  company    Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location                @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  tempLogs   HaccpTempLog[]
+
+  @@unique([locationId, name])
+  @@index([companyId, locationId, isActive])
+}
+
+model HaccpTempLog {
+  id               String        @id @default(cuid())
+  companyId        String
+  locationId       String
+  equipmentId      String
+  logDate          DateTime      @db.Date
+  slot             HaccpTempSlot
+  temperatureC     Decimal       @db.Decimal(5, 1)
+  outOfRange       Boolean       @default(false)
+  correctiveAction String?
+  recordedById     String?
+  recordedAt       DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  company          Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location         Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  equipment        HaccpEquipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  recordedBy       User?         @relation("HaccpTempRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([equipmentId, logDate, slot])
+  @@index([companyId, logDate])
+  @@index([locationId, logDate, slot])
+}
+
+model HaccpDeliveryLog {
+  id                 String                 @id @default(cuid())
+  companyId          String
+  locationId         String
+  receivedAt         DateTime               @default(now())
+  supplierName       String
+  foodCategory       String
+  receivedTempC      Decimal?               @db.Decimal(5, 1)
+  packagingOk        Boolean
+  vehicleHygieneOk   Boolean
+  expiryChecked      Boolean
+  decision           HaccpDeliveryDecision
+  correctiveAction   String?
+  recordedById       String?
+  createdAt          DateTime               @default(now())
+  company            Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location           Location               @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  recordedBy         User?                  @relation("HaccpDeliveryRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, receivedAt])
+  @@index([locationId, receivedAt])
+}
+
+model HaccpChecklistTemplate {
+  id         String             @id @default(cuid())
+  companyId  String
+  locationId String
+  kind       HaccpChecklistKind
+  title      String
+  isActive   Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  items      HaccpChecklistItem[]
+  runs       HaccpChecklistRun[]
+
+  @@unique([locationId, kind])
+  @@index([companyId, locationId])
+}
+
+model HaccpChecklistItem {
+  id         String                 @id @default(cuid())
+  templateId String
+  label      String
+  sortOrder  Int                    @default(0)
+  template   HaccpChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+}
+
+model HaccpChecklistRun {
+  id           String             @id @default(cuid())
+  companyId    String
+  locationId   String
+  templateId   String
+  kind         HaccpChecklistKind
+  runDate      DateTime           @db.Date
+  notes        String?
+  recordedById String?
+  completedAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  company      Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location     Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  template     HaccpChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  recordedBy   User?              @relation("HaccpChecklistRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  items        HaccpChecklistRunItem[]
+
+  @@unique([locationId, kind, runDate])
+  @@index([companyId, runDate])
+  @@index([locationId, runDate])
+}
+
+model HaccpChecklistRunItem {
+  id        String            @id @default(cuid())
+  runId     String
+  itemId    String?
+  label     String
+  checked   Boolean           @default(false)
+  note      String?
+  sortOrder Int               @default(0)
+  run       HaccpChecklistRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, sortOrder])
+}
+
+model ComplianceRecord {
+  id                  String             @id @default(cuid())
+  companyId           String
+  locationId          String
+  title               String
+  category            ComplianceCategory
+  providerName        String?
+  providerPhone       String?
+  providerEmail       String?
+  lastInspectionDate  DateTime           @db.Date
+  validityMonths      Int
+  expiresAt           DateTime           @db.Date
+  remindAt30          Boolean            @default(true)
+  remindAt14          Boolean            @default(true)
+  remindAt7           Boolean            @default(true)
+  notes               String?
+  fileName            String?
+  storagePath         String?
+  mimeType            String?
+  sizeBytes           Int?
+  createdById         String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  company             Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location            Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdBy           User?              @relation("ComplianceAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, expiresAt])
+  @@index([locationId, expiresAt])
+  @@index([companyId, category])
 }

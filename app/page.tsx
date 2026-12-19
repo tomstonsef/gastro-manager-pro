@@ -4,11 +4,12 @@ import {
   Activity,
   Bike,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
-  CookingPot,
   MapPin,
   Package,
   PackageCheck,
+  ShieldAlert,
   ShieldCheck,
   Users,
   Wallet,
@@ -19,6 +20,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { canManageEmployees, canManageWolt } from "@/lib/permissions";
 import { ExpiryAlerts } from "@/components/ExpiryAlerts";
+import { OpsHomeAlerts } from "@/components/OpsHomeAlerts";
+import { complianceDashboardAlerts } from "@/lib/compliance";
+import { todayHaccpStatus } from "@/lib/haccp";
 import { lowStockCount } from "@/lib/inventory";
 import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
 import { EXPIRY_WARNING_DAYS } from "@/lib/ops-rules";
@@ -37,7 +41,8 @@ const modules = [
   { icon: PackageCheck, title: "Primke", description: "Zaprimanje robe uz odobrenje prije skladišta" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
   { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
-  { icon: CookingPot, title: "Operativa", description: "Dnevne procedure i kontrolne liste" },
+  { icon: ClipboardCheck, title: "HACCP", description: "Temperature, prijem robe i check-liste smjene" },
+  { icon: ShieldAlert, title: "Rokovi i atesti", description: "Zakonski i tehnički rokovi lokala" },
 ];
 
 export default async function Home() {
@@ -52,13 +57,15 @@ export default async function Home() {
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, ...membershipLocationWhere(user.locationIds) } } };
     const showWolt = canManageWolt(user.role);
-    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt] = await Promise.all([
+    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt, deadlines, haccpToday] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
       lowStockCount(user),
       listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
       showWolt ? woltHomeSummary(user) : Promise.resolve({ ready: false as const }),
+      complianceDashboardAlerts(user).catch(() => []),
+      todayHaccpStatus(user).catch(() => []),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -138,11 +145,11 @@ export default async function Home() {
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">8 MODULA</span>
+              <span className="module-count">10 MODULA</span>
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
@@ -171,6 +178,7 @@ export default async function Home() {
                 );
               })}
             </div>
+            <OpsHomeAlerts deadlines={deadlines} haccp={haccpToday} />
             <ExpiryAlerts alerts={expiryAlerts} />
             <div className="notice">
               <div className="notice-icon">

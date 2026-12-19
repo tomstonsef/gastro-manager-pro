@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, PackageCheck, Settings, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, MapPin, Package, PackageCheck, Settings, ShieldAlert, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "finance" | "wolt";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "finance" | "wolt" | "haccp" | "compliance";
   crumb: string;
   children: ReactNode;
 }) {
@@ -63,6 +63,12 @@ export function AppShell({
         </Link>
         <Link className={active === "primke" ? "nav-item active" : "nav-item"} href="/primke" aria-current={active === "primke" ? "page" : undefined}>
           <PackageCheck size={18} /> Primke
+        </Link>
+        <Link className={active === "haccp" ? "nav-item active" : "nav-item"} href="/haccp" aria-current={active === "haccp" ? "page" : undefined}>
+          <ClipboardCheck size={18} /> HACCP
+        </Link>
+        <Link className={active === "compliance" ? "nav-item active" : "nav-item"} href="/compliance" aria-current={active === "compliance" ? "page" : undefined}>
+          <ShieldAlert size={18} /> Rokovi i atesti
         </Link>
         <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
@@ -117,6 +123,8 @@ export function AppShell({
           <Link href="/">Pregled</Link>
           <Link href="/inventory">Skladište</Link>
           <Link href="/primke">Primke</Link>
+          <Link href="/haccp">HACCP</Link>
+          <Link href="/compliance">Rokovi</Link>
           <Link href="/finance">Financije</Link>
           {wolt ? <Link href="/wolt">Wolt</Link> : null}
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}

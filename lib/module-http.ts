@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { isAuthSecretError, isDatabaseUnavailable, isMissingRelation, logDatabaseError, safeErrorLog } from "@/lib/errors";
+import { ComplianceError } from "@/lib/compliance";
+import { HaccpError } from "@/lib/haccp";
+
+const NO_STORE = { "Cache-Control": "no-store" };
+
+export function moduleFailure(scope: string, error: unknown) {
+  if (error instanceof HaccpError || error instanceof ComplianceError) {
+    const status = /nije pronađen|nije pronađena/.test(error.message)
+      ? 404
+      : /ovlast|opsegu|Povijesne/.test(error.message)
+        ? 403
+        : 400;
+    return NextResponse.json({ error: error.message }, { status, headers: NO_STORE });
+  }
+  if (isMissingRelation(error)) {
+    return NextResponse.json({ error: "Modul još nije u bazi. Primijenite migraciju." }, { status: 503, headers: NO_STORE });
+  }
+  if (isDatabaseUnavailable(error)) {
+    logDatabaseError(scope, error);
+    return NextResponse.json({ error: "Baza nije dostupna." }, { status: 503, headers: NO_STORE });
+  }
+  if (isAuthSecretError(error)) {
+    return NextResponse.json({ error: "AUTH_SECRET nije ispravan." }, { status: 500, headers: NO_STORE });
+  }
+  console.error(`[${scope}]`, safeErrorLog(error));
+  return NextResponse.json({ error: "Zahtjev nije obrađen." }, { status: 500, headers: NO_STORE });
+}
+
+export { NO_STORE };
