@@ -6,6 +6,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { ACTIVITY_TOUCH_MS, IDLE_TIMEOUT_MS, SESSION_TTL_MS } from "@/lib/lockout";
+import { assignedLocationIds, uniqueIds } from "@/lib/membership-locations";
 import { canManageCompany } from "@/lib/permissions";
 import { highestRole } from "@/lib/roles";
 
@@ -120,6 +121,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
           locationId: true,
           company: { select: { name: true } },
           location: { select: { name: true, logoKey: true, accentColor: true } },
+          locations: { select: { locationId: true, location: { select: { name: true, logoKey: true, accentColor: true } } } },
         },
       },
     },
@@ -130,7 +132,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!primary) return null;
   const sameCompany = user.memberships.filter((membership) => membership.companyId === primary.companyId);
   const managesAllLocations = canManageCompany(role);
-  const locationIds = sameCompany.flatMap((membership) => (membership.locationId ? [membership.locationId] : []));
+  const locationIds = uniqueIds(sameCompany.flatMap((membership) => assignedLocationIds(membership)));
+  const branded = primary.locations.find((row) => row.locationId === (primary.locationId ?? locationIds[0]))?.location ?? primary.location;
   return {
     id: user.id,
     fullName: user.fullName,
@@ -138,9 +141,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     role,
     companyId: primary.companyId,
     companyName: primary.company.name,
-    locationName: primary.location?.name ?? null,
-    locationLogoKey: primary.location?.logoKey ?? null,
-    locationAccent: primary.location?.accentColor ?? null,
+    locationName: branded?.name ?? primary.location?.name ?? null,
+    locationLogoKey: branded?.logoKey ?? primary.location?.logoKey ?? null,
+    locationAccent: branded?.accentColor ?? primary.location?.accentColor ?? null,
     locationIds,
     managesAllLocations,
   };

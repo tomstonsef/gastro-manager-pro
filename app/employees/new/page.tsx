@@ -32,6 +32,7 @@ export default async function NewEmployeePage() {
               phone: "",
               jobTitle: "",
               locationId: locations[0]?.id ?? "",
+              locationIds: locations[0]?.id ? [locations[0].id] : [],
               role: "EMPLOYEE",
               contractType: "",
               startedOn: "",

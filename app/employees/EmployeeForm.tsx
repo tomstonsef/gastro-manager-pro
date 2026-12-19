@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { saveEmployeeAction } from "@/app/employees/actions";
 import { CONTRACT_LABELS, STATUS_LABELS, contractTypes, membershipStates } from "@/lib/employee-input";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -21,6 +21,7 @@ export function EmployeeForm({
     phone: string;
     jobTitle: string;
     locationId: string;
+    locationIds: string[];
     role: UserRole;
     contractType: string;
     startedOn: string;
@@ -35,9 +36,26 @@ export function EmployeeForm({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const initialIds = values.locationIds.length > 0 ? values.locationIds : values.locationId ? [values.locationId] : [];
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialIds);
+  const allSelected = locations.length > 0 && locations.every((location) => selectedIds.includes(location.id));
+  const primaryId = selectedIds[0] ?? "";
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  function toggleLocation(locationId: string) {
+    setSelectedIds((current) => (current.includes(locationId) ? current.filter((id) => id !== locationId) : [...current, locationId]));
+  }
+
+  function toggleAll() {
+    setSelectedIds(allSelected ? [] : locations.map((location) => location.id));
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (selectedIds.length === 0) {
+      setError("Odaberite barem jednu lokaciju.");
+      return;
+    }
     setBusy(true);
     setError("");
     const result = await saveEmployeeAction(new FormData(event.currentTarget));
@@ -66,17 +84,32 @@ export function EmployeeForm({
         Radno mjesto <span className="optional">neobavezno</span>
         <input name="jobTitle" maxLength={80} defaultValue={values.jobTitle} />
       </label>
-      <label>
-        Lokacija rada
-        <select name="locationId" required defaultValue={values.locationId}>
-          <option value="">Odaberite lokaciju</option>
-          {locations.map((location) => (
-            <option key={location.id} value={location.id}>
-              {location.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="location-assign">
+        <legend>Lokacije rada</legend>
+        <p className="pin-hint">Zaposlenik može biti dodijeljen na jedan ili više objekata.</p>
+        <label className="location-all">
+          <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+          Svi objekti
+        </label>
+        <div className="location-chips" role="group" aria-label="Odabir lokacija">
+          {locations.map((location) => {
+            const checked = selectedSet.has(location.id);
+            return (
+              <label key={location.id} className={checked ? "location-chip is-on" : "location-chip"}>
+                <input
+                  type="checkbox"
+                  name="locationIds"
+                  value={location.id}
+                  checked={checked}
+                  onChange={() => toggleLocation(location.id)}
+                />
+                {location.name}
+              </label>
+            );
+          })}
+        </div>
+        <input type="hidden" name="locationId" value={primaryId} />
+      </fieldset>
       <label>
         Ovlast
         <select name="role" required defaultValue={values.role}>
@@ -140,7 +173,7 @@ export function EmployeeForm({
       <p className="pin-hint">PIN se sprema samo kao kriptografski sažetak. Nakon promjene PIN-a zaključavanje se resetira.</p>
       {saved ? <div className="form-ok">Podaci su spremljeni.</div> : null}
       {error ? <div className="form-error">{error}</div> : null}
-      <button className="primary setup-submit" disabled={busy || locations.length === 0}>
+      <button className="primary setup-submit" disabled={busy || locations.length === 0 || selectedIds.length === 0}>
         {busy ? "Spremam…" : userId ? "Spremi zaposlenika" : "Dodaj zaposlenika"}
       </button>
     </form>

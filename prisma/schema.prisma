@@ -152,6 +152,7 @@ model Location {
   updatedAt   DateTime     @updatedAt
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   memberships Membership[]
+  membershipLocations MembershipLocation[]
   shifts      Shift[]
   timeEntries TimeEntry[]
   tasks       Task[]
@@ -220,9 +221,23 @@ model Membership {
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   location   Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  locations  MembershipLocation[]
 
   @@unique([userId, companyId, locationId])
   @@index([companyId, role])
+  @@index([locationId])
+}
+
+model MembershipLocation {
+  id           String     @id @default(cuid())
+  membershipId String
+  locationId   String
+  createdAt    DateTime   @default(now())
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  location     Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, locationId])
+  @@index([membershipId])
   @@index([locationId])
 }
 

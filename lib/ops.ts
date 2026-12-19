@@ -4,6 +4,14 @@ import type { CurrentUser } from "@/lib/auth";
 import { canDeleteTimeEntry, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { parseDateOnly } from "@/lib/employee-input";
+import {
+  actorMembershipScope,
+  assignedLocationIds,
+  assignedLocations,
+  membershipAtLocationWhere,
+  membershipLocationWhere,
+  overlapsLocations,
+} from "@/lib/membership-locations";
 import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 export class OpsError extends Error {
@@ -38,8 +46,8 @@ async function companyEmployee(actor: CurrentUser, userId: string, locationId: s
     where: {
       userId,
       companyId: actor.companyId,
-      locationId,
       status: "ACTIVE",
+      ...membershipAtLocationWhere(locationId),
     },
     select: { userId: true },
   });
@@ -53,7 +61,11 @@ export async function peopleForLocation(actor: CurrentUser, locationId?: string)
         some: {
           companyId: actor.companyId,
           status: "ACTIVE",
-          ...(locationId ? { locationId } : actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+          ...(locationId
+            ? membershipAtLocationWhere(locationId)
+            : actor.managesAllLocations
+              ? {}
+              : membershipLocationWhere(actor.locationIds)),
         },
       },
     },
@@ -349,14 +361,22 @@ export async function salaryByLocation(actor: CurrentUser) {
     where: {
       companyId: actor.companyId,
       status: "ACTIVE",
-      ...(actor.managesAllLocations ? {} : { locationId: { in: actor.locationIds } }),
+      ...actorMembershipScope(actor),
     },
-    select: { location: { select: { name: true } }, user: { select: { salaryCents: true } } },
+    select: {
+      locationId: true,
+      location: { select: { name: true } },
+      locations: { select: { locationId: true, location: { select: { id: true, name: true } } } },
+      user: { select: { salaryCents: true } },
+    },
   });
   const totals = new Map<string, number>();
   for (const membership of memberships) {
-    const name = membership.location?.name ?? "Bez lokacije";
-    totals.set(name, (totals.get(name) ?? 0) + (membership.user.salaryCents ?? 0));
+    const names = assignedLocations(membership, membership.location?.name ?? "Bez lokacije");
+    const labels = names.length > 0 ? names.map((item) => item.name) : ["Bez lokacije"];
+    for (const name of labels) {
+      totals.set(name, (totals.get(name) ?? 0) + (membership.user.salaryCents ?? 0));
+    }
   }
   return [...totals.entries()].map(([name, cents]) => ({ name, cents }));
 }
@@ -391,10 +411,13 @@ export async function createTask(actor: CurrentUser, input: { title: string; det
   if (input.assigneeId && !input.locationId) {
     const member = await prisma.membership.findFirst({
       where: { userId: input.assigneeId, companyId: actor.companyId, status: "ACTIVE" },
-      select: { locationId: true },
+      select: {
+        locationId: true,
+        locations: { select: { locationId: true } },
+      },
     });
     if (!member) throw new OpsError("Zaposlenik nije pronađen.");
-    if (!actor.managesAllLocations && member.locationId && !actor.locationIds.includes(member.locationId)) {
+    if (!actor.managesAllLocations && assignedLocationIds(member).length > 0 && !overlapsLocations(member, actor.locationIds)) {
       throw new OpsError("Zaposlenik nije u vašem opsegu.");
     }
   }
@@ -467,7 +490,7 @@ function documentWhere(actor: CurrentUser, filter: { q?: string; category?: Docu
   } else if (!actor.managesAllLocations) {
     access.OR = [
       { locationId: { in: actor.locationIds } },
-      { user: { memberships: { some: { companyId: actor.companyId, locationId: { in: actor.locationIds }, status: "ACTIVE" } } } },
+      { user: { memberships: { some: { companyId: actor.companyId, status: "ACTIVE", ...membershipLocationWhere(actor.locationIds) } } } },
     ];
   }
   if (filter.category) access.category = filter.category;
@@ -485,10 +508,12 @@ async function assertDocumentLinks(actor: CurrentUser, input: { locationId: stri
   else if (input.userId) {
     const membership = await prisma.membership.findFirst({
       where: { userId: input.userId, companyId: actor.companyId },
-      select: { locationId: true },
+      select: { locationId: true, locations: { select: { locationId: true } } },
     });
     if (!membership) throw new OpsError("Zaposlenik nije u ovoj tvrtki.");
-    if (membership.locationId) locationGuard(actor, membership.locationId);
+    if (!actor.managesAllLocations && assignedLocationIds(membership).length > 0 && !overlapsLocations(membership, actor.locationIds)) {
+      throw new OpsError("Lokacija nije u vašem opsegu.");
+    }
   }
   if (input.supplierId) {
     const supplier = await prisma.supplier.findFirst({ where: { id: input.supplierId, companyId: actor.companyId }, select: { id: true } });

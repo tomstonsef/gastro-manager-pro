@@ -35,10 +35,10 @@ export default async function EditEmployeePage({
     ]);
     if (!employee) notFound();
     const card = sanitaryLabel(sanitary.get(employee.id) ?? null, new Date());
-    const locationChoices =
-      employee.locationId && !locations.some((location) => location.id === employee.locationId)
-        ? [...locations, { id: employee.locationId, name: "Trenutna lokacija" }]
-        : locations;
+    const locationChoices = [
+      ...locations,
+      ...employee.locations.filter((location) => !locations.some((item) => item.id === location.id)),
+    ];
     const roles = assignableRoles.filter((role) => role === employee.role || canAssignRole(user.role, role));
     return (
       <AppShell user={user} active="employees" crumb={employee.fullName}>
@@ -58,6 +58,7 @@ export default async function EditEmployeePage({
             phone: employee.phone,
             jobTitle: employee.jobTitle,
             locationId: employee.locationId,
+            locationIds: employee.locationIds,
             role: employee.role,
             contractType: employee.contractType,
             startedOn: formatDateOnly(employee.startedOn),

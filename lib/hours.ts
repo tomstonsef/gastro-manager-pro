@@ -3,24 +3,36 @@ import type { ShiftKind, TimeEntryKind } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import type { AttendanceEmployee, AttendanceLog, AttendanceMark, ShiftBadge } from "@/lib/hours-view";
 import { prisma } from "@/lib/prisma";
+import { assignedLocations, locationNamesLabel, membershipAtLocationWhere } from "@/lib/membership-locations";
 import { addIsoDays, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 const ROLE_RANK = { EMPLOYEE: 1, MANAGER: 2, ADMIN: 3, OWNER: 4 } as const;
 
-export async function loadAttendance(actor: CurrentUser, from: string, to: string) {
+export async function loadAttendance(actor: CurrentUser, from: string, to: string, locationId?: string) {
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${addIsoDays(to, 1)}T00:00:00.000Z`);
+  const locationFilter = locationId?.trim() || undefined;
   const [memberships, entries, shifts] = await Promise.all([
     prisma.membership.findMany({
-      where: { companyId: actor.companyId, status: "ACTIVE" },
+      where: {
+        companyId: actor.companyId,
+        status: "ACTIVE",
+        ...(locationFilter ? membershipAtLocationWhere(locationFilter) : {}),
+      },
       select: {
         role: true,
+        locationId: true,
         location: { select: { name: true } },
+        locations: { select: { locationId: true, location: { select: { id: true, name: true } } } },
         user: { select: { id: true, fullName: true, jobTitle: true } },
       },
     }),
     prisma.timeEntry.findMany({
-      where: { companyId: actor.companyId, startedAt: { gte: start, lt: end } },
+      where: {
+        companyId: actor.companyId,
+        startedAt: { gte: start, lt: end },
+        ...(locationFilter ? { locationId: locationFilter } : {}),
+      },
       select: {
         id: true,
         userId: true,
@@ -44,7 +56,8 @@ export async function loadAttendance(actor: CurrentUser, from: string, to: strin
   for (const membership of memberships) {
     const rank = ROLE_RANK[membership.role];
     const current = byId.get(membership.user.id);
-    const locationName = membership.location?.name ?? null;
+    const assigned = assignedLocations(membership, membership.location?.name ?? "Bez lokacije");
+    const locationName = assigned.length > 0 ? locationNamesLabel(assigned) : membership.location?.name ?? null;
     if (!current) {
       byId.set(membership.user.id, {
         id: membership.user.id,
