@@ -4,6 +4,17 @@ import type { ContractType, MembershipStatus, Prisma, UserRole } from "@prisma/c
 import type { CurrentUser } from "@/lib/auth";
 import { parseDateOnly, type EmployeeInput } from "@/lib/employee-input";
 import { normalizeAccent, normalizeLogoKey } from "@/lib/brand";
+import {
+  actorMembershipScope,
+  assignedLocationIds,
+  assignedLocations,
+  locationNamesLabel,
+  mergeScopedLocationIds,
+  overlapsLocations,
+  primaryLocationId,
+  resolveLocationIds,
+  type AssignedLocation,
+} from "@/lib/membership-locations";
 import { eurosToCents } from "@/lib/money";
 import { canAssignRole, canEditMember, canManageCompany, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -21,22 +32,65 @@ function assertStaff(actor: CurrentUser) {
 }
 
 function locationScope(actor: CurrentUser): Prisma.MembershipWhereInput {
-  if (actor.managesAllLocations) return {};
-  return { locationId: { in: actor.locationIds } };
+  return actorMembershipScope(actor);
 }
 
-async function assertLocation(actor: CurrentUser, locationId: string, allowInactiveId?: string | null) {
-  const location = await prisma.location.findFirst({
-    where: { id: locationId, companyId: actor.companyId },
+const membershipLocationSelect = {
+  locationId: true,
+  location: { select: { id: true, name: true } },
+  locations: { select: { locationId: true, location: { select: { id: true, name: true } } } },
+} satisfies Prisma.MembershipSelect;
+
+function membershipAssignedLocations(membership: {
+  locationId: string | null;
+  location: { id: string; name: string } | null;
+  locations: { locationId: string; location: { id: string; name: string } }[];
+}): AssignedLocation[] {
+  const resolved = assignedLocations(membership, membership.location?.name ?? "Bez lokacije");
+  if (resolved.length === 1 && resolved[0]?.name === "Bez lokacije" && membership.location?.name) {
+    return [{ id: resolved[0].id, name: membership.location.name }];
+  }
+  return resolved.map((item) => {
+    if (item.name !== "Bez lokacije") return item;
+    const named = membership.locations.find((row) => row.locationId === item.id)?.location.name ?? membership.location?.name;
+    return { id: item.id, name: named ?? item.name };
+  });
+}
+
+async function assertLocations(actor: CurrentUser, locationIds: string[], allowInactiveIds: string[] = []) {
+  if (locationIds.length === 0) throw new StaffError("Odaberite barem jednu lokaciju.");
+  const locations = await prisma.location.findMany({
+    where: { id: { in: locationIds }, companyId: actor.companyId },
     select: { id: true, name: true, isActive: true },
   });
-  if (!location || (!location.isActive && location.id !== allowInactiveId)) {
-    throw new StaffError("Lokacija nije dostupna.");
+  const byId = new Map(locations.map((location) => [location.id, location]));
+  const resolved = locationIds.map((id) => {
+    const location = byId.get(id);
+    if (!location || (!location.isActive && !allowInactiveIds.includes(location.id))) {
+      throw new StaffError("Lokacija nije dostupna.");
+    }
+    if (!actor.managesAllLocations && !actor.locationIds.includes(location.id) && !allowInactiveIds.includes(location.id)) {
+      throw new StaffError("Lokacija nije u vašem opsegu.");
+    }
+    return location;
+  });
+  return resolved;
+}
+
+async function syncMembershipLocations(
+  tx: Prisma.TransactionClient,
+  membershipId: string,
+  locationIds: string[],
+) {
+  await tx.membershipLocation.deleteMany({
+    where: { membershipId, locationId: { notIn: locationIds } },
+  });
+  if (locationIds.length > 0) {
+    await tx.membershipLocation.createMany({
+      data: locationIds.map((locationId) => ({ membershipId, locationId })),
+      skipDuplicates: true,
+    });
   }
-  if (!actor.managesAllLocations && !actor.locationIds.includes(location.id)) {
-    throw new StaffError("Lokacija nije u vašem opsegu.");
-  }
-  return location;
 }
 
 async function otherActiveOwners(companyId: string, userId: string) {
@@ -63,11 +117,11 @@ export async function listEmployees(actor: CurrentUser, archived: boolean) {
       phone: true,
       jobTitle: true,
       memberships: {
-        where: { companyId: actor.companyId, ...locationScope(actor) },
+        where: { companyId: actor.companyId },
         select: {
           role: true,
           status: true,
-          location: { select: { name: true } },
+          ...membershipLocationSelect,
         },
       },
     },
@@ -76,6 +130,7 @@ export async function listEmployees(actor: CurrentUser, archived: boolean) {
   return employees.flatMap((employee) => {
     const membership = employee.memberships[0];
     if (!membership) return [];
+    const locations = membershipAssignedLocations(membership);
     return [
       {
         id: employee.id,
@@ -84,7 +139,10 @@ export async function listEmployees(actor: CurrentUser, archived: boolean) {
         jobTitle: employee.jobTitle,
         role: membership.role,
         status: membership.status,
-        locationName: membership.location?.name ?? "Bez lokacije",
+        locationId: primaryLocationId(assignedLocationIds(membership)) ?? "",
+        locationIds: assignedLocationIds(membership),
+        locations,
+        locationName: locationNamesLabel(locations),
       },
     ];
   });
@@ -122,7 +180,7 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
       endedOn: true,
       memberships: {
         where: { companyId: actor.companyId },
-        select: { role: true, status: true, locationId: true, location: { select: { id: true, name: true } } },
+        select: { role: true, status: true, ...membershipLocationSelect },
         orderBy: { updatedAt: "desc" },
       },
       employmentEvents: {
@@ -135,9 +193,11 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
   });
   if (!employee || employee.memberships.length === 0) return null;
   const membership =
-    employee.memberships.find((item) => actor.managesAllLocations || (item.locationId && actor.locationIds.includes(item.locationId))) ??
+    employee.memberships.find((item) => actor.managesAllLocations || overlapsLocations(item, actor.locationIds)) ??
     null;
   if (!membership || !canEditMember(actor.role, membership.role)) return null;
+  const locations = membershipAssignedLocations(membership);
+  const locationIds = assignedLocationIds(membership);
   return {
     id: employee.id,
     fullName: employee.fullName,
@@ -152,7 +212,9 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
     status: (membership.status === "SUSPENDED" || membership.status === "ARCHIVED"
       ? membership.status
       : "ACTIVE") as "ACTIVE" | "SUSPENDED" | "ARCHIVED",
-    locationId: membership.locationId ?? "",
+    locationId: primaryLocationId(locationIds) ?? "",
+    locationIds,
+    locations,
     events: employee.employmentEvents,
   };
 }
@@ -201,21 +263,29 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
           endedOn: true,
           memberships: {
             where: { companyId: actor.companyId },
-            select: { id: true, role: true, status: true, locationId: true },
+            select: { id: true, role: true, status: true, ...membershipLocationSelect },
           },
         },
       })
     : null;
   if (userId && !existing) throw new StaffError("Zaposlenik nije pronađen.");
   const membership = existing?.memberships.find(
-    (item) => actor.managesAllLocations || (item.locationId && actor.locationIds.includes(item.locationId)),
+    (item) => actor.managesAllLocations || overlapsLocations(item, actor.locationIds),
   );
   if (existing && (!membership || !canEditMember(actor.role, membership.role))) {
     throw new StaffError("Nemate ovlast za ovog zaposlenika.");
   }
   if (!existing && !input.pin) throw new StaffError("PIN mora imati 4 do 6 znamenki.");
 
-  const location = await assertLocation(actor, input.locationId, membership?.locationId);
+  const requestedIds = resolveLocationIds(input);
+  const existingIds = membership ? assignedLocationIds(membership) : [];
+  const nextLocationIds = mergeScopedLocationIds(requestedIds, existingIds, actor);
+  const locations = await assertLocations(actor, nextLocationIds, existingIds);
+  const locationId = primaryLocationId(nextLocationIds);
+  if (!locationId) throw new StaffError("Odaberite barem jednu lokaciju.");
+  const locationLabel = locationNamesLabel(
+    nextLocationIds.map((id) => ({ id, name: locations.find((location) => location.id === id)?.name ?? id })),
+  );
   const nextStatus = input.status;
   if (membership?.role === "OWNER" && (input.role !== "OWNER" || nextStatus !== "ACTIVE")) {
     if ((await otherActiveOwners(actor.companyId, existing!.id)) === 0) {
@@ -248,9 +318,10 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
               memberships: {
                 create: {
                   companyId: actor.companyId,
-                  locationId: location.id,
+                  locationId,
                   role: input.role,
                   status: nextStatus,
+                  locations: { create: nextLocationIds.map((id) => ({ locationId: id })) },
                 },
               },
             },
@@ -258,14 +329,15 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
       if (existing && membership) {
         await tx.membership.update({
           where: { id: membership.id },
-          data: { locationId: location.id, role: input.role as UserRole, status: nextStatus },
+          data: { locationId, role: input.role as UserRole, status: nextStatus },
         });
+        await syncMembershipLocations(tx, membership.id, nextLocationIds);
         if (nextStatus !== "ACTIVE") {
           await tx.session.deleteMany({ where: { userId: existing.id } });
         }
       }
       const summary = existing
-        ? changeSummary(existing, membership!, input, location.name, Boolean(pinHash), salaryCents, nextStatus)
+        ? changeSummary(existing, membership!, input, existingIds, nextLocationIds, locationLabel, Boolean(pinHash), salaryCents, nextStatus)
         : "Zaposlenik je dodan.";
       await tx.employmentEvent.create({
         data: { companyId: actor.companyId, userId: user.id, actorId: actor.id, summary },
@@ -301,6 +373,8 @@ function changeSummary(
   },
   membership: { role: UserRole; status: MembershipStatus; locationId: string | null },
   input: EmployeeInput,
+  previousLocationIds: string[],
+  nextLocationIds: string[],
   locationName: string,
   pinChanged: boolean,
   salaryCents: number | null | undefined,
@@ -313,7 +387,7 @@ function changeSummary(
   if ((existing.jobTitle ?? "") !== input.jobTitle) parts.push("radno mjesto");
   if ((existing.contractType ?? "") !== input.contractType) parts.push("ugovor");
   if (membership.role !== input.role) parts.push(`uloga (${ROLE_LABELS[input.role]})`);
-  if (membership.locationId !== input.locationId) parts.push(`lokacija (${locationName})`);
+  if (previousLocationIds.join(",") !== nextLocationIds.join(",")) parts.push(`lokacije (${locationName})`);
   if (membership.status !== nextStatus) parts.push("radni status");
   if (pinChanged) parts.push("PIN");
   if (salaryCents !== undefined && existing.salaryCents !== salaryCents) parts.push("plaća");

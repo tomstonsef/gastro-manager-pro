@@ -17,7 +17,8 @@ export const employeeSchema = z.object({
   email: z.union([z.literal(""), z.string().trim().email().max(200)]),
   phone: z.string().trim().max(30),
   jobTitle: z.string().trim().max(80),
-  locationId: z.string().trim().min(1).max(64),
+  locationId: z.string().trim().max(64).optional().default(""),
+  locationIds: z.array(z.string().trim().min(1).max(64)).max(50).optional().default([]),
   role: z.enum(assignableRoles),
   contractType: z.union([z.literal(""), z.enum(contractTypes)]),
   startedOn: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/),
@@ -25,6 +26,11 @@ export const employeeSchema = z.object({
   salary: z.string().trim().max(12),
   pin: z.string().regex(/^$|^\d{4,6}$/),
   status: z.enum(membershipStates),
+}).superRefine((value, ctx) => {
+  const ids = [...(value.locationIds ?? []), value.locationId ?? ""].map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    ctx.addIssue({ code: "custom", path: ["locationIds"], message: "Odaberite barem jednu lokaciju." });
+  }
 });
 
 export const STATUS_LABELS: Record<(typeof membershipStates)[number], string> = {
@@ -36,12 +42,15 @@ export const STATUS_LABELS: Record<(typeof membershipStates)[number], string> = 
 export type EmployeeInput = z.infer<typeof employeeSchema>;
 
 export function readEmployeeForm(form: FormData) {
+  const locationIds = form.getAll("locationIds").map((value) => String(value));
+  const locationId = String(form.get("locationId") ?? "");
   return employeeSchema.safeParse({
     fullName: form.get("fullName") ?? "",
     email: form.get("email") ?? "",
     phone: form.get("phone") ?? "",
     jobTitle: form.get("jobTitle") ?? "",
-    locationId: form.get("locationId") ?? "",
+    locationId,
+    locationIds,
     role: form.get("role") ?? "",
     contractType: form.get("contractType") ?? "",
     startedOn: form.get("startedOn") ?? "",
@@ -49,6 +58,31 @@ export function readEmployeeForm(form: FormData) {
     salary: form.get("salary") ?? "",
     pin: form.get("pin") ?? "",
     status: form.get("status") ?? "ACTIVE",
+  });
+}
+
+export function readEmployeePayload(input: unknown) {
+  if (!input || typeof input !== "object") return employeeSchema.safeParse({});
+  const body = input as Record<string, unknown>;
+  const locationIds = Array.isArray(body.locationIds)
+    ? body.locationIds.map((value) => String(value ?? ""))
+    : typeof body.locationIds === "string"
+      ? [body.locationIds]
+      : [];
+  return employeeSchema.safeParse({
+    fullName: body.fullName ?? "",
+    email: body.email ?? "",
+    phone: body.phone ?? "",
+    jobTitle: body.jobTitle ?? "",
+    locationId: body.locationId ?? "",
+    locationIds,
+    role: body.role ?? "",
+    contractType: body.contractType ?? "",
+    startedOn: body.startedOn ?? "",
+    endedOn: body.endedOn ?? "",
+    salary: body.salary ?? "",
+    pin: body.pin ?? "",
+    status: body.status ?? "ACTIVE",
   });
 }
 

@@ -21,6 +21,7 @@ import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { lowStockCount } from "@/lib/inventory";
 import { expiringDocumentCount, listExpiryAlerts } from "@/lib/ops";
 import { EXPIRY_WARNING_DAYS } from "@/lib/ops-rules";
+import { membershipLocationWhere } from "@/lib/membership-locations";
 import { prisma } from "@/lib/prisma";
 import { woltHomeSummary } from "@/lib/wolt";
 import { formatEur } from "@/lib/wolt-rules";
@@ -47,7 +48,7 @@ export default async function Home() {
       : { companyId: user.companyId, isActive: true, id: { in: user.locationIds } };
     const employeeWhere = user.managesAllLocations
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
-      : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, locationId: { in: user.locationIds } } } };
+      : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, ...membershipLocationWhere(user.locationIds) } } };
     const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),

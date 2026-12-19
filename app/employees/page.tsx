@@ -51,7 +51,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                 <tr>
                   <th>Ime</th>
                   <th>Radno mjesto</th>
-                  <th>Lokacija</th>
+                  <th>Lokacije</th>
                   <th>Ovlast</th>
                   <th>Status</th>
                   <th>Sanitarna</th>
@@ -65,7 +65,13 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                       {employee.phone ? <span>{employee.phone}</span> : null}
                     </td>
                     <td>{employee.jobTitle || "—"}</td>
-                    <td>{employee.locationName}</td>
+                    <td>
+                      <div className="location-badges">
+                        {(employee.locations.length > 0 ? employee.locations : [{ id: "none", name: employee.locationName }]).map((location) => (
+                          <span className="location-badge" key={location.id}>{location.name}</span>
+                        ))}
+                      </div>
+                    </td>
                     <td>{ROLE_LABELS[employee.role]}</td>
                     <td>{employee.status === "ARCHIVED" ? "Arhiviran" : employee.status === "SUSPENDED" ? "Obustavljen" : "Aktivan"}</td>
                     <td>{(() => {

@@ -64,7 +64,13 @@ export async function POST(request: Request) {
             pinHash: await bcrypt.hash(data.pin, 12),
             preferredLocale: "hr",
             memberships: {
-              create: { companyId: company.id, locationId: location.id, role: "OWNER", status: "ACTIVE" },
+              create: {
+                companyId: company.id,
+                locationId: location.id,
+                role: "OWNER",
+                status: "ACTIVE",
+                locations: { create: { locationId: location.id } },
+              },
             },
           },
         });

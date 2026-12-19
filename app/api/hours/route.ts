@@ -19,7 +19,11 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const range = parseApiRange(url.searchParams.get("from"), url.searchParams.get("to"), zagrebToday());
     if (!range.ok) return NextResponse.json({ error: range.error }, { status: 400, headers: NO_STORE });
-    return NextResponse.json(await loadAttendance(actor, range.from, range.to), { headers: NO_STORE });
+    const locationId = url.searchParams.get("locationId")?.trim() || undefined;
+    if (locationId && !actor.managesAllLocations && !actor.locationIds.includes(locationId)) {
+      return NextResponse.json({ error: "Lokacija nije u vašem opsegu." }, { status: 403, headers: NO_STORE });
+    }
+    return NextResponse.json(await loadAttendance(actor, range.from, range.to, locationId), { headers: NO_STORE });
   } catch (error) {
     return failure(error);
   }
