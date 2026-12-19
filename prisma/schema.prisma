@@ -139,6 +139,7 @@ model Company {
   financeEntries    FinanceEntry[]
   woltBrands        WoltBrand[]
   woltEntries       WoltEntry[]
+  goodsReceipts     GoodsReceipt[]
 }
 
 model Location {
@@ -165,6 +166,7 @@ model Location {
   financeEntries FinanceEntry[]
   woltBrands     WoltBrand[]
   woltEntries    WoltEntry[]
+  goodsReceipts  GoodsReceipt[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -208,6 +210,10 @@ model User {
   stocktakes        Stocktake[]
   financeEntries    FinanceEntry[] @relation("FinanceAuthor")
   woltEntries       WoltEntry[]    @relation("WoltAuthor")
+  createdReceipts   GoodsReceipt[] @relation("ReceiptCreator")
+  approvedReceipts  GoodsReceipt[] @relation("ReceiptApprover")
+  rejectedReceipts  GoodsReceipt[] @relation("ReceiptRejector")
+  bookedReceipts    GoodsReceipt[] @relation("ReceiptBooker")
 }
 
 model Membership {
@@ -403,6 +409,7 @@ model Document {
   uploadedBy     User?            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
   events         DocumentEvent[]
   financeEntries FinanceEntry[]
+  goodsReceipts  GoodsReceipt[]
 
   @@index([companyId, category])
   @@index([companyId, expiresOn])
@@ -451,6 +458,14 @@ enum StocktakeStatus {
   FINALIZED
 }
 
+enum GoodsReceiptStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  BOOKED
+  REJECTED
+}
+
 model Supplier {
   id          String           @id @default(cuid())
   companyId   String
@@ -468,6 +483,7 @@ model Supplier {
   movements      StockMovement[]
   documents      Document[]
   financeEntries FinanceEntry[]
+  goodsReceipts  GoodsReceipt[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -493,6 +509,7 @@ model InventoryItem {
   supplier           Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   movements          StockMovement[]
   stocktakeLines     StocktakeLine[]
+  receiptItems       GoodsReceiptItem[]
 
   @@index([companyId, locationId])
   @@index([companyId, category])
@@ -506,6 +523,7 @@ model StockMovement {
   locationId     String
   supplierId     String?
   stocktakeId    String?
+  goodsReceiptId String?
   createdById    String?
   kind           MovementKind
   quantity       Decimal      @db.Decimal(12, 3)
@@ -518,11 +536,13 @@ model StockMovement {
   location       Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
   supplier       Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   stocktake      Stocktake?   @relation(fields: [stocktakeId], references: [id], onDelete: SetNull)
+  goodsReceipt   GoodsReceipt? @relation(fields: [goodsReceiptId], references: [id], onDelete: SetNull)
   createdBy      User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([companyId, createdAt])
   @@index([itemId, createdAt])
   @@index([locationId, createdAt])
+  @@index([goodsReceiptId])
 }
 
 model Stocktake {
@@ -639,4 +659,70 @@ model StocktakeLine {
   item             InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@unique([stocktakeId, itemId])
+}
+
+model GoodsReceipt {
+  id              String             @id @default(cuid())
+  companyId       String
+  locationId      String
+  supplierId      String?
+  supplierName    String?
+  receiptNumber   String
+  receiptDate     DateTime           @db.Date
+  invoiceNumber   String?
+  invoiceDate     DateTime?          @db.Date
+  status          GoodsReceiptStatus @default(DRAFT)
+  totalNet        Decimal            @default(0) @db.Decimal(12, 2)
+  totalVat        Decimal            @default(0) @db.Decimal(12, 2)
+  totalGross      Decimal            @default(0) @db.Decimal(12, 2)
+  notes           String?
+  documentId      String?
+  createdById     String?
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectedById    String?
+  rejectedAt      DateTime?
+  rejectionReason String?
+  bookedById      String?
+  bookedAt        DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location        Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  supplier        Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  document        Document?          @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  createdBy       User?              @relation("ReceiptCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy      User?              @relation("ReceiptApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy      User?              @relation("ReceiptRejector", fields: [rejectedById], references: [id], onDelete: SetNull)
+  bookedBy        User?              @relation("ReceiptBooker", fields: [bookedById], references: [id], onDelete: SetNull)
+  items           GoodsReceiptItem[]
+  movements       StockMovement[]
+
+  @@unique([companyId, receiptNumber])
+  @@index([companyId, status])
+  @@index([companyId, receiptDate])
+  @@index([locationId, receiptDate])
+  @@index([supplierId])
+  @@index([documentId])
+}
+
+model GoodsReceiptItem {
+  id              String         @id @default(cuid())
+  receiptId       String
+  itemName        String
+  inventoryItemId String?
+  category        String?
+  quantity        Decimal        @db.Decimal(12, 3)
+  unit            String
+  unitPrice       Decimal        @db.Decimal(12, 4)
+  vatRate         Decimal        @default(25) @db.Decimal(5, 2)
+  lineNet         Decimal        @db.Decimal(12, 2)
+  lineVat         Decimal        @db.Decimal(12, 2)
+  lineGross       Decimal        @db.Decimal(12, 2)
+  sortOrder       Int            @default(0)
+  receipt         GoodsReceipt   @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([receiptId, sortOrder])
+  @@index([inventoryItemId])
 }

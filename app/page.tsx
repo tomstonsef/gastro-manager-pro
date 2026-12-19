@@ -8,6 +8,7 @@ import {
   CookingPot,
   MapPin,
   Package,
+  PackageCheck,
   ShieldCheck,
   Users,
   Wallet,
@@ -33,6 +34,7 @@ const modules = [
   { icon: CalendarDays, title: "Rasporedi", description: "Smjene, dostupnost i radni sati" },
   { icon: ClipboardList, title: "Dokumentacija", description: "Ugovori, potvrde i atesti" },
   { icon: Package, title: "Skladište", description: "Zalihe, inventure i normativi" },
+  { icon: PackageCheck, title: "Primke", description: "Zaprimanje robe uz odobrenje prije skladišta" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
   { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
   { icon: CookingPot, title: "Operativa", description: "Dnevne procedure i kontrolne liste" },
@@ -133,11 +135,11 @@ export default async function Home() {
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">7 MODULA</span>
+              <span className="module-count">8 MODULA</span>
             </div>
             <div className="modules">
               {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Financije" ? "/finance" : title === "Wolt" ? "/wolt" : null;
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "Operativa" ? "/tasks" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? "/wolt" : null;
                 const ready = Boolean(href);
                 const body = (
                   <>

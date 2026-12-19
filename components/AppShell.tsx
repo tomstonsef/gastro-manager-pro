@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, Settings, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardList, LayoutDashboard, MapPin, Package, PackageCheck, Settings, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "finance" | "wolt";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "finance" | "wolt";
   crumb: string;
   children: ReactNode;
 }) {
@@ -59,6 +59,9 @@ export function AppShell({
         </Link>
         <Link className={active === "inventory" ? "nav-item active" : "nav-item"} href="/inventory">
           <Package size={18} /> Skladište
+        </Link>
+        <Link className={active === "primke" ? "nav-item active" : "nav-item"} href="/primke" aria-current={active === "primke" ? "page" : undefined}>
+          <PackageCheck size={18} /> Primke
         </Link>
         <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
@@ -110,6 +113,7 @@ export function AppShell({
         <nav className="mobile-nav">
           <Link href="/">Pregled</Link>
           <Link href="/inventory">Skladište</Link>
+          <Link href="/primke">Primke</Link>
           <Link href="/finance">Financije</Link>
           <Link href="/wolt">Wolt</Link>
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
