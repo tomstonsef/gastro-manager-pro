@@ -140,6 +140,7 @@ model Company {
   woltBrands        WoltBrand[]
   woltEntries       WoltEntry[]
   goodsReceipts     GoodsReceipt[]
+  retailReceipts    RetailReceipt[]
 }
 
 model Location {
@@ -167,6 +168,7 @@ model Location {
   woltBrands     WoltBrand[]
   woltEntries    WoltEntry[]
   goodsReceipts  GoodsReceipt[]
+  retailReceipts RetailReceipt[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -215,6 +217,7 @@ model User {
   approvedReceipts  GoodsReceipt[] @relation("ReceiptApprover")
   rejectedReceipts  GoodsReceipt[] @relation("ReceiptRejector")
   bookedReceipts    GoodsReceipt[] @relation("ReceiptBooker")
+  uploadedRetailReceipts RetailReceipt[] @relation("RetailReceiptUploader")
 }
 
 model Membership {
@@ -465,6 +468,13 @@ enum GoodsReceiptStatus {
   APPROVED
   BOOKED
   REJECTED
+}
+
+enum RetailReceiptStatus {
+  PENDING_REMARIS
+  DRAFT_IN_REMARIS
+  POSTED
+  NEEDS_REVIEW
 }
 
 model Supplier {
@@ -726,4 +736,40 @@ model GoodsReceiptItem {
 
   @@index([receiptId, sortOrder])
   @@index([inventoryItemId])
+}
+
+model RetailReceipt {
+  id               String              @id @default(cuid())
+  companyId        String
+  locationId       String?
+  uploadedById     String?
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  storageKey       String
+  status           RetailReceiptStatus @default(PENDING_REMARIS)
+  remarisDocNumber String?
+  reviewNote       String?
+  processedAt      DateTime?
+  supplierName     String?
+  receiptDate      DateTime?
+  invoiceNumber    String?
+  paymentMethod    String?
+  isR1Verified     Boolean?
+  netAmount        Decimal?            @db.Decimal(12, 2)
+  vatAmount        Decimal?            @db.Decimal(12, 2)
+  grossAmount      Decimal?            @db.Decimal(12, 2)
+  itemsJson        Json?
+  webhookSentAt    DateTime?
+  webhookError     String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  company          Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location         Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  uploadedBy       User?               @relation("RetailReceiptUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, status])
+  @@index([locationId])
+  @@index([uploadedById])
 }

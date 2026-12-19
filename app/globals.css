@@ -206,3 +206,30 @@ body{min-height:100vh;min-height:100dvh}
 .primke-heading .tag{display:inline-flex;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700}
 @media(max-width:1100px){.stats.primke-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.stats.primke-kpis,.primke-line-grid,.primke-totals{grid-template-columns:1fr}.primke-heading{align-items:stretch}}
+
+.primke-tabs{display:inline-flex;gap:4px;padding:4px;margin:0 0 18px;background:#F9F5EC;border:1px solid var(--line);border-radius:10px}
+.primke-tabs a{padding:8px 14px;border-radius:8px;color:var(--ink)}
+.primke-tabs a.active{background:#262262;color:#fff}
+.slinavac-upload{max-width:640px;margin:0 0 22px}
+.slinavac-upload h2{margin:0;font:700 20px var(--font-display),"Josefin Sans",sans-serif}
+.slinavac-upload input[type="file"]{height:auto;padding:10px 12px}
+.slinavac-filters select,.inline-form select{height:40px;border:1px solid var(--line);border-radius:7px;padding:0 10px;font:13px var(--font-body),"DM Sans",sans-serif;background:#fffdf8;color:var(--ink)}
+.slinavac-list{display:grid;gap:16px}
+.slinavac-card{display:grid;gap:14px}
+.slinavac-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.slinavac-card-head strong{display:block;font-size:15px}
+.slinavac-card-head span{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.slinavac-card-head .tag{display:inline-flex;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700;margin-top:0}
+.slinavac-scan img{display:block;width:100%;max-height:280px;object-fit:contain;background:#fffdf8;border:1px solid var(--line);border-radius:10px}
+.slinavac-scan a{color:#027851;font-weight:700;text-decoration:none}
+.slinavac-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.slinavac-meta div{background:#F3E6D4;border-radius:8px;padding:10px 12px}
+.slinavac-meta dt{font-size:10px;font-weight:700;letter-spacing:.6px;color:#6b657f}
+.slinavac-meta dd{margin:4px 0 0;font-size:13px;font-weight:700}
+.slinavac-actions{display:grid;gap:10px}
+.slinavac-actions label{display:grid;gap:6px;font-size:11px;font-weight:700}
+.slinavac-actions input,.slinavac-actions select{height:42px;border:1px solid var(--line);border-radius:7px;padding:0 12px;font:13px var(--font-body),"DM Sans",sans-serif;background:#fffdf8}
+.slinavac-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.slinavac-download{display:inline-flex;align-items:center;text-decoration:none}
+@media(max-width:720px){.slinavac-meta{grid-template-columns:1fr 1fr}.slinavac-upload{max-width:none}}
+@media(max-width:520px){.slinavac-meta{grid-template-columns:1fr}}

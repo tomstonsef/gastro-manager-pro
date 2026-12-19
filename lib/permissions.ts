@@ -35,6 +35,10 @@ export function canManageWolt(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
 }
 
+export function canManageSlinavci(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
 export function canManageCompany(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN";
 }

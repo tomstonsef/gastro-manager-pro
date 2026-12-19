@@ -58,6 +58,8 @@ services:
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       STORAGE_DRIVER: local
       LOCAL_STORAGE_DIR: /data/documents
+      SLINAVAC_WEBHOOK_URL: ${SLINAVAC_WEBHOOK_URL:-}
+      SLINAVAC_WEBHOOK_SECRET: ${SLINAVAC_WEBHOOK_SECRET:-}
     volumes:
       - /srv/zap/documents:/data/documents
     mem_limit: 8g
