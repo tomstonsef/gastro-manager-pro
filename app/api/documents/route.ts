@@ -6,7 +6,7 @@ import { canSetRestrictedDocuments, safeDocumentReturnTo } from "@/lib/document-
 import { parseDateOnly } from "@/lib/employee-input";
 import { OpsError, saveDocumentRecord, saveSanitaryCard } from "@/lib/ops";
 import { DOCUMENT_LABELS, DOCUMENT_TYPE_ERROR, isAllowedDocument, resolvedDocumentMime, restrictedFlagFromForm } from "@/lib/ops-rules";
-import { DOCUMENT_BUCKET, storageClient, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
+import { deleteDocumentBytes, StorageError, storageConfigured, STORAGE_MISSING_MESSAGE, uploadDocumentBytes } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,11 +24,10 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const file = form.get("file");
   const hasFile = file instanceof File && file.size > 0;
-  const client = storageClient();
-  if (hasFile && !client) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503 });
+  if (hasFile && !storageConfigured()) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503 });
   let stored: { fileName: string; storagePath: string; mimeType: string; sizeBytes: number } | null = null;
   const id = randomUUID();
-  if (hasFile && file instanceof File && client) {
+  if (hasFile && file instanceof File) {
     const bytes = Buffer.from(await file.arrayBuffer());
     if (!isAllowedDocument(file.type, bytes.length, file.name)) {
       return NextResponse.json({ error: DOCUMENT_TYPE_ERROR }, { status: 400 });
@@ -36,13 +35,17 @@ export async function POST(request: Request) {
     const mimeType = resolvedDocumentMime(file.type, file.name);
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "dokument";
     const storagePath = `${actor.companyId}/${id}/${safeName}`;
-    const uploaded = await client.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, { contentType: mimeType, upsert: false });
-    if (uploaded.error) return NextResponse.json({ error: "Spremanje datoteke nije uspjelo. Provjerite privatni bucket documents." }, { status: 502 });
+    try {
+      await uploadDocumentBytes(storagePath, bytes, mimeType);
+    } catch (error) {
+      const message = error instanceof StorageError ? error.message : "Spremanje datoteke nije uspjelo. Provjerite privatni bucket documents.";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
     stored = { fileName: safeName, storagePath, mimeType, sizeBytes: bytes.length };
   }
   const category = String(form.get("category") ?? "OSTALO");
   if (!(category in DOCUMENT_LABELS)) {
-    if (stored && client) await client.storage.from(DOCUMENT_BUCKET).remove([stored.storagePath]);
+    if (stored) await deleteDocumentBytes(stored.storagePath);
     return NextResponse.json({ error: "Kategorija nije ispravna." }, { status: 400 });
   }
   try {
@@ -77,7 +80,7 @@ export async function POST(request: Request) {
       });
     }
   } catch (error) {
-    if (stored && client) await client.storage.from(DOCUMENT_BUCKET).remove([stored.storagePath]);
+    if (stored) await deleteDocumentBytes(stored.storagePath);
     const message = error instanceof OpsError ? error.message : "Dokument nije spremljen.";
     return NextResponse.json({ error: message }, { status: 400 });
   }

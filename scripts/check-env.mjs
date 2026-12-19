@@ -32,7 +32,8 @@ function inspect(name, value, migration) {
   if (url.password === "PASSWORD" || url.password === "") {
     problems.push(`${name} još ima praznu ili oglednu lozinku.`);
   }
-  if (!url.searchParams.get("sslmode")) warnings.push(`${name}: dodajte sslmode=require.`);
+  const localHost = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "db";
+  if (!localHost && !url.searchParams.get("sslmode")) warnings.push(`${name}: dodajte sslmode=require.`);
   if (url.port === "6543") {
     warnings.push(
       `${name}: port 6543 je transaction pooler. Faza 1 koristi interaktivnu transakciju pri setupu, zato DATABASE_URL treba session pooler na portu 5432.`,
@@ -41,7 +42,7 @@ function inspect(name, value, migration) {
   if (url.port === "5432" && url.searchParams.get("pgbouncer") === "true") {
     warnings.push(`${name}: maknite pgbouncer=true s porta 5432. Taj parametar je za transaction mode.`);
   }
-  if (!migration && url.port === "5432" && !url.searchParams.get("connection_limit")) {
+  if (!localHost && !migration && url.port === "5432" && !url.searchParams.get("connection_limit")) {
     warnings.push(`${name}: za Vercel dodajte connection_limit=1.`);
   }
   if (url.hostname.includes("pooler.supabase.com") && !url.username.startsWith("postgres.")) {

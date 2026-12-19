@@ -100,6 +100,10 @@ Fizičke lokacije su u tablici `Location`. Vlasnik može imati i drugu lokaciju,
 
 Ovaj repozitorij ne može sam potvrditi produkcijski deploy: lozinka baze i `AUTH_SECRET` nisu i ne smiju biti u kodu.
 
+## Ubuntu Server
+
+Za vlastiti poslužitelj bez Vercela i Supabasea pogledajte `docs/UBUNTU-SERVER-PRODUKCIJA.md`. Tamo su Docker Compose, Caddy, Cloudflare Tunnel, migracija sa Supabasea te backup i restore.
+
 ## Provjere
 
 ```bash

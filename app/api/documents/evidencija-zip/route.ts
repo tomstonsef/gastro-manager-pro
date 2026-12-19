@@ -11,7 +11,7 @@ import {
 } from "@/lib/evidencija-zip";
 import { listEvidencijaWorkbooks } from "@/lib/ops";
 import { zagrebDay } from "@/lib/ops-rules";
-import { DOCUMENT_BUCKET, storageClient, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
+import { downloadDocumentBytes, storageConfigured, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,20 +33,19 @@ export async function GET() {
     return NextResponse.json({ error: EVIDENCIJA_ZIP_EMPTY_ERROR }, { status: 404, headers: NO_STORE });
   }
 
-  const client = storageClient();
-  if (!client) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503, headers: NO_STORE });
+  if (!storageConfigured()) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503, headers: NO_STORE });
 
   const names = evidencijaZipEntryNames(documents);
   const entries = [];
   for (const [index, document] of documents.entries()) {
-    const downloaded = await client.storage.from(DOCUMENT_BUCKET).download(document.storagePath);
-    if (downloaded.error || !downloaded.data) {
+    try {
+      entries.push({
+        name: names[index]!,
+        data: await downloadDocumentBytes(document.storagePath),
+      });
+    } catch {
       return NextResponse.json({ error: "Datoteka nije dohvaćena iz arhive." }, { status: 502, headers: NO_STORE });
     }
-    entries.push({
-      name: names[index]!,
-      data: Buffer.from(await downloaded.data.arrayBuffer()),
-    });
   }
 
   const zip = buildZipArchive(entries);

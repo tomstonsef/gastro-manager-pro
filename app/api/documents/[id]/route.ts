@@ -11,7 +11,7 @@ import { isSameOrigin } from "@/lib/origin";
 import { getDocument, OpsError, updateDocumentRestriction } from "@/lib/ops";
 import { isValidOib } from "@/lib/oib";
 import { prisma } from "@/lib/prisma";
-import { DOCUMENT_BUCKET, storageClient, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
+import { downloadDocumentBytes, storageConfigured, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,13 +27,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!document.storagePath || !document.mimeType || !document.fileName) {
     return NextResponse.json({ error: "Dokument nema datoteku. Zabilježen je samo rok." }, { status: 404, headers: NO_STORE });
   }
-  const client = storageClient();
-  if (!client) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503, headers: NO_STORE });
-  const downloaded = await client.storage.from(DOCUMENT_BUCKET).download(document.storagePath);
-  if (downloaded.error || !downloaded.data) {
+  if (!storageConfigured()) return NextResponse.json({ error: STORAGE_MISSING_MESSAGE }, { status: 503, headers: NO_STORE });
+  let bytes: Buffer;
+  try {
+    bytes = await downloadDocumentBytes(document.storagePath);
+  } catch {
     return NextResponse.json({ error: "Datoteka nije dohvaćena iz arhive." }, { status: 502, headers: NO_STORE });
   }
-  const bytes = Buffer.from(await downloaded.data.arrayBuffer());
   if (actor.role === "EMPLOYEE") {
     const profile = await prisma.user.findUnique({ where: { id: actor.id }, select: { oib: true } });
     const oib = profile?.oib?.trim() ?? "";
@@ -61,7 +61,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ error: "Dokument nije moguće zaštititi lozinkom." }, { status: 500, headers: NO_STORE });
     }
   }
-  return new NextResponse(bytes, {
+  return new NextResponse(new Uint8Array(bytes), {
     headers: {
       "Content-Type": document.mimeType,
       "Content-Disposition": `attachment; filename="${document.fileName.replaceAll("\"", "")}"`,
