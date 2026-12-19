@@ -47,6 +47,26 @@ export function canSeeSalary(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN";
 }
 
+export function canManageHaccp(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canLogHaccp(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER" || role === "EMPLOYEE";
+}
+
+export function canExportHaccp(role: UserRole): boolean {
+  return canManageHaccp(role);
+}
+
+export function canManageCompliance(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canViewCompliance(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER" || role === "EMPLOYEE";
+}
+
 export function canAssignRole(actor: UserRole, target: UserRole): boolean {
   if (actor === "OWNER") return true;
   if (actor === "ADMIN") return target !== "OWNER";

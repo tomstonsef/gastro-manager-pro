@@ -233,3 +233,31 @@ body{min-height:100vh;min-height:100dvh}
 .slinavac-download{display:inline-flex;align-items:center;text-decoration:none}
 @media(max-width:720px){.slinavac-meta{grid-template-columns:1fr 1fr}.slinavac-upload{max-width:none}}
 @media(max-width:520px){.slinavac-meta{grid-template-columns:1fr}}
+
+.haccp-temp-form{display:grid;gap:10px;margin-top:16px}
+.haccp-device{display:grid;grid-template-columns:1.4fr .8fr;gap:10px;align-items:end;background:#F9F5EC;border:1px solid var(--line);border-radius:10px;padding:12px}
+.haccp-device.is-alert{border-color:#c45b4a;background:#f8e4e0}
+.haccp-device strong{display:block}
+.haccp-device span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.haccp-device label,.haccp-corrective{display:grid;gap:6px;font-size:11px;font-weight:700}
+.haccp-device input,.haccp-check-item input[type="text"],.haccp-check-item input:not([type="checkbox"]):not([type="hidden"]){height:42px;border:1px solid var(--line);border-radius:7px;padding:0 12px;font:16px var(--font-body),"DM Sans",sans-serif;background:#fffdf8}
+.haccp-corrective{grid-column:1/-1}
+.haccp-presets{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.haccp-progress{height:8px;background:#EAE0CE;border-radius:999px;overflow:hidden;margin:0 0 12px}
+.haccp-progress span{display:block;height:100%;background:#027851}
+.haccp-check-item{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.haccp-check-item input:not([type="checkbox"]):not([type="hidden"]){grid-column:1/-1}
+.ops-home{margin:8px 0 28px}
+.ops-home-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ops-home-list{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}
+.ops-home-list a{color:#262262;font-weight:700;text-decoration:none}
+.ops-home-list span{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.ops-home .panel>a{color:#027851;font-weight:700;text-decoration:none;font-size:13px}
+.haccp-print{max-width:900px;margin:24px auto;padding:24px;background:#fff;color:#111}
+.haccp-print h1,.haccp-print h2,.haccp-print h3{font-family:var(--font-display),"Josefin Sans",sans-serif}
+.haccp-print table{width:100%;border-collapse:collapse;margin:8px 0 18px}
+.haccp-print th,.haccp-print td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left}
+.haccp-print tr.alert{background:#f8e4e0}
+.haccp-print .print-hint{color:#666;font-size:12px}
+@media print{.haccp-print{margin:0;padding:0}.print-hint{display:none}}
+@media(max-width:720px){.haccp-device,.ops-home-grid{grid-template-columns:1fr}.haccp-device input{font-size:16px}}

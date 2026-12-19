@@ -27,7 +27,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       <AppShell user={user} active="tasks" crumb="Zadaci">
         <div className="eyebrow">ZADACI</div>
         <h1 className="page-title">{manager ? "Zadaci lokacija" : "Moji zadaci"}</h1>
-        <p className="lead">HACCP liste, temperature i čišćenje nisu dio ovog modula. Ovdje su zadaci koje netko dodijeli.</p>
+        <p className="lead">Ovdje su zadaci koje netko dodijeli. HACCP dnevnik, temperature i check-liste smjene vode se u modulu HACCP.</p>
         {error ? <div className="form-error">{error}</div> : null}
         {manager ? <TaskForm locations={locations} people={people} /> : null}
         <div className="stack">
