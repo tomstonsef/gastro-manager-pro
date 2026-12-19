@@ -2,13 +2,21 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { DocumentCategory } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
+import { canSetRestrictedDocuments } from "@/lib/document-access";
 import { parseDateOnly } from "@/lib/employee-input";
 import { OpsError, saveDocumentRecord, saveSanitaryCard } from "@/lib/ops";
-import { DOCUMENT_LABELS, isAllowedDocument } from "@/lib/ops-rules";
+import { DOCUMENT_LABELS, DOCUMENT_TYPE_ERROR, isAllowedDocument, resolvedDocumentMime, restrictedFlagFromForm } from "@/lib/ops-rules";
 import { DOCUMENT_BUCKET, storageClient, STORAGE_MISSING_MESSAGE } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function restrictedFromUpload(role: Parameters<typeof canSetRestrictedDocuments>[0], category: string, form: FormData) {
+  if (!canSetRestrictedDocuments(role)) return category === "EVIDENCIJA_RADA";
+  const values = form.getAll("restrictedToOwnerManager");
+  if (values.length === 0) return category === "EVIDENCIJA_RADA";
+  return restrictedFlagFromForm(values);
+}
 
 export async function POST(request: Request) {
   const actor = await getCurrentUser();
@@ -22,14 +30,15 @@ export async function POST(request: Request) {
   const id = randomUUID();
   if (hasFile && file instanceof File && client) {
     const bytes = Buffer.from(await file.arrayBuffer());
-    if (!isAllowedDocument(file.type, bytes.length)) {
-      return NextResponse.json({ error: "Dozvoljeni su PDF, JPG, PNG i WEBP do 4 MB." }, { status: 400 });
+    if (!isAllowedDocument(file.type, bytes.length, file.name)) {
+      return NextResponse.json({ error: DOCUMENT_TYPE_ERROR }, { status: 400 });
     }
+    const mimeType = resolvedDocumentMime(file.type, file.name);
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "dokument";
     const storagePath = `${actor.companyId}/${id}/${safeName}`;
-    const uploaded = await client.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, { contentType: file.type, upsert: false });
+    const uploaded = await client.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, { contentType: mimeType, upsert: false });
     if (uploaded.error) return NextResponse.json({ error: "Spremanje datoteke nije uspjelo. Provjerite privatni bucket documents." }, { status: 502 });
-    stored = { fileName: safeName, storagePath, mimeType: file.type, sizeBytes: bytes.length };
+    stored = { fileName: safeName, storagePath, mimeType, sizeBytes: bytes.length };
   }
   const category = String(form.get("category") ?? "OSTALO");
   if (!(category in DOCUMENT_LABELS)) {
@@ -64,6 +73,7 @@ export async function POST(request: Request) {
         issueDate: parseDateOnly(String(form.get("issueDate") ?? "")),
         expiresOn: parseDateOnly(String(form.get("expiresOn") ?? "")),
         notes: String(form.get("notes") ?? ""),
+        restrictedToOwnerManager: restrictedFromUpload(actor.role, category, form),
       });
     }
   } catch (error) {

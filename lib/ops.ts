@@ -12,6 +12,7 @@ import {
   membershipLocationWhere,
   overlapsLocations,
 } from "@/lib/membership-locations";
+import { documentWhere } from "@/lib/document-access";
 import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 export class OpsError extends Error {
@@ -460,6 +461,7 @@ const documentSelect = {
   userId: true,
   supplierId: true,
   storagePath: true,
+  restrictedToOwnerManager: true,
   location: { select: { name: true } },
   user: { select: { fullName: true } },
   supplier: { select: { name: true } },
@@ -483,25 +485,6 @@ export async function getDocument(actor: CurrentUser, id: string) {
   return document;
 }
 
-function documentWhere(actor: CurrentUser, filter: { q?: string; category?: DocumentCategory; expiring?: boolean }): Prisma.DocumentWhereInput {
-  const access: Prisma.DocumentWhereInput = { companyId: actor.companyId };
-  if (!manages(actor)) {
-    access.OR = [{ userId: actor.id }, { userId: null, locationId: actor.locationIds.length ? { in: actor.locationIds } : "___none___" }];
-  } else if (!actor.managesAllLocations) {
-    access.OR = [
-      { locationId: { in: actor.locationIds } },
-      { user: { memberships: { some: { companyId: actor.companyId, status: "ACTIVE", ...membershipLocationWhere(actor.locationIds) } } } },
-    ];
-  }
-  if (filter.category) access.category = filter.category;
-  if (filter.q) access.title = { contains: filter.q, mode: "insensitive" };
-  if (filter.expiring) {
-    const until = parseDateOnly(addIsoDays(zagrebDay(new Date()), EXPIRY_WARNING_DAYS));
-    if (until) access.expiresOn = { lte: until };
-  }
-  return access;
-}
-
 async function assertDocumentLinks(actor: CurrentUser, input: { locationId: string; userId: string; supplierId: string }) {
   if (input.locationId) await companyLocation(actor, input.locationId);
   if (input.userId && input.locationId) await companyEmployee(actor, input.userId, input.locationId);
@@ -521,7 +504,7 @@ async function assertDocumentLinks(actor: CurrentUser, input: { locationId: stri
   }
 }
 
-export async function saveDocumentRecord(actor: CurrentUser, input: { id: string; locationId: string; userId: string; supplierId: string; category: DocumentCategory; title: string; fileName: string | null; storagePath: string | null; mimeType: string | null; sizeBytes: number | null; documentNumber: string; issueDate: Date | null; expiresOn: Date | null; notes: string }) {
+export async function saveDocumentRecord(actor: CurrentUser, input: { id: string; locationId: string; userId: string; supplierId: string; category: DocumentCategory; title: string; fileName: string | null; storagePath: string | null; mimeType: string | null; sizeBytes: number | null; documentNumber: string; issueDate: Date | null; expiresOn: Date | null; notes: string; restrictedToOwnerManager?: boolean }) {
   if (!manages(actor)) throw new OpsError("Nemate ovlast za prijenos dokumenata.");
   await assertDocumentLinks(actor, input);
   const title = input.title.trim();
@@ -544,6 +527,7 @@ export async function saveDocumentRecord(actor: CurrentUser, input: { id: string
       issueDate: input.issueDate,
       expiresOn: input.expiresOn,
       notes: input.notes.trim() || null,
+      restrictedToOwnerManager: input.restrictedToOwnerManager === true,
       events: { create: { actorId: actor.id, summary: "Dokument je dodan." } },
     },
   });
@@ -586,6 +570,7 @@ export async function saveSanitaryCard(actor: CurrentUser, input: { id: string; 
     issueDate: null,
     expiresOn: input.expiresOn,
     notes: "",
+    restrictedToOwnerManager: false,
   });
   return input.id;
 }

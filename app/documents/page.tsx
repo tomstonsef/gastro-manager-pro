@@ -7,8 +7,9 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { listSuppliers } from "@/lib/inventory";
+import { canSetRestrictedDocuments } from "@/lib/document-access";
 import { listDocuments, listExpiryAlerts, locationsFor, peopleForLocation } from "@/lib/ops";
-import { DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, expiryState, formatHrDate } from "@/lib/ops-rules";
+import { DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, expiryState, formatHrDate, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
 import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
 import type { DocumentCategory } from "@prisma/client";
@@ -42,7 +43,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <label className="check"><input type="checkbox" name="expiring" value="1" defaultChecked={query.expiring === "1"} /> Istječe u 30 dana ili je isteklo</label>
           <button className="primary" type="submit">Filtriraj</button>
         </form>
-        {manager ? <UploadForm locations={locations} people={people} suppliers={suppliers} enabled={storageReady} /> : null}
+        {manager ? <UploadForm locations={locations} people={people} suppliers={suppliers} enabled={storageReady} canRestrict={canSetRestrictedDocuments(user.role)} /> : null}
         <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Naziv</th><th>Kategorija</th><th>Veza</th><th>Rok</th></tr></thead>
@@ -51,7 +52,10 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                 const state = expiryState(document.expiresOn, new Date());
                 return (
                   <tr key={document.id}>
-                    <td><Link href={`/documents/${document.id}`}>{document.title}</Link></td>
+                    <td>
+                      <Link href={`/documents/${document.id}`}>{document.title}</Link>
+                      {document.restrictedToOwnerManager ? <span className="tag">{RESTRICTED_DOCUMENT_LABEL}</span> : null}
+                    </td>
                     <td>{DOCUMENT_LABELS[document.category]}</td>
                     <td>{document.user?.fullName ?? document.supplier?.name ?? document.location?.name ?? "Tvrtka"}</td>
                     <td className={state === "expired" ? "tag bad" : state === "soon" ? "tag warn" : undefined}>{state === "expired" ? "Isteklo" : state === "soon" ? "Uskoro istječe" : document.expiresOn ? formatHrDate(document.expiresOn) : "—"}</td>

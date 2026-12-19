@@ -1,6 +1,10 @@
-export const DOCUMENT_MIME = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export const DOCUMENT_MIME = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp", XLSX_MIME]);
+export const DOCUMENT_ACCEPT = "application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,image/jpeg,image/png,image/webp";
+export const DOCUMENT_TYPE_ERROR = "Dozvoljeni su PDF, XLSX, JPG, PNG i WEBP do 4 MB.";
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 export const EXPIRY_WARNING_DAYS = 30;
+export const RESTRICTED_DOCUMENT_LABEL = "Samo vlasnik i voditelj";
 
 export const SHIFT_LABELS = {
   WORK: "Radna smjena",
@@ -17,6 +21,7 @@ export const DOCUMENT_LABELS = {
   RACUN_DOBAVLJAC: "Račun dobavljača",
   REZIJE: "Režije",
   ATEST_DOZVOLA: "Atesti i dozvole",
+  EVIDENCIJA_RADA: "Evidencija radnog vremena",
   OSTALO: "Ostalo",
   EMPLOYMENT_CONTRACT: "Ugovor o radu (ranije)",
   CONTRACT_ANNEX: "Aneks ugovora",
@@ -35,8 +40,27 @@ export const DOCUMENT_LABELS = {
 
 export const SANITARY_CATEGORIES = ["SANITARNA", "SANITARY"] as const;
 
-export function isAllowedDocument(mime: string, size: number): boolean {
-  return DOCUMENT_MIME.has(mime) && size > 0 && size <= MAX_DOCUMENT_BYTES;
+function xlsxFallback(mime: string, fileName?: string): boolean {
+  const looseMime = !mime || mime === "application/octet-stream";
+  return looseMime && !!fileName && fileName.toLowerCase().endsWith(".xlsx");
+}
+
+export function resolvedDocumentMime(mime: string, fileName = ""): string {
+  if (DOCUMENT_MIME.has(mime)) return mime;
+  if (xlsxFallback(mime, fileName)) return XLSX_MIME;
+  return mime;
+}
+
+export function isAllowedDocument(mime: string, size: number, fileName?: string): boolean {
+  if (size <= 0 || size > MAX_DOCUMENT_BYTES) return false;
+  return DOCUMENT_MIME.has(mime) || xlsxFallback(mime, fileName);
+}
+
+export function restrictedFlagFromForm(values: Array<FormDataEntryValue | string | null | undefined>): boolean {
+  return values.some((value) => {
+    const raw = String(value ?? "").trim().toLowerCase();
+    return raw === "1" || raw === "on" || raw === "true";
+  });
 }
 
 export function minutesBetween(startedAt: Date, endedAt: Date): number {
