@@ -131,9 +131,11 @@ test("setup token is optional until it is configured", () => {
 });
 
 test("PIN and setup payloads accept 4 to 6 digits and reject the rest", () => {
-  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "1234" }).success, true);
-  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "1234567" }).success, false);
-  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "12ab" }).success, false);
+  assert.equal(pinSchema.safeParse({ identifier: "Ana Horvat", companyId: "ck123abc", pin: "1234" }).success, true);
+  assert.equal(pinSchema.safeParse({ identifier: "ana@tvrtka.hr", companyId: "ck123abc", pin: "123456" }).success, true);
+  assert.equal(pinSchema.safeParse({ identifier: "Ana Horvat", companyId: "ck123abc", pin: "1234567" }).success, false);
+  assert.equal(pinSchema.safeParse({ identifier: "Ana Horvat", companyId: "ck123abc", pin: "12ab" }).success, false);
+  assert.equal(pinSchema.safeParse({ userId: "ck123abc", pin: "1234" }).success, false);
   assert.equal(
     setupSchema.safeParse({
       companyName: "Kuhinja",

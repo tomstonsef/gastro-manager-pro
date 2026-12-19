@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
+import { employeeMayMutateWorkDate } from "@/lib/hours-access";
 import { canDeleteTimeEntry } from "@/lib/permissions";
 import {
   formatHours,
@@ -43,6 +44,7 @@ export function HoursBoard({
   locations,
   currentUserId,
   canManage,
+  today,
   periodLabel,
 }: {
   view: HoursView;
@@ -53,6 +55,7 @@ export function HoursBoard({
   locations: { id: string; name: string }[];
   currentUserId: string;
   canManage: boolean;
+  today: string;
   periodLabel: string;
 }) {
   const router = useRouter();
@@ -142,12 +145,14 @@ export function HoursBoard({
     setError("");
   }
 
-  function canEdit(userId: string) {
-    return canDeleteTimeEntry(actor, { userId });
+  function canEdit(userId: string, date: string) {
+    if (!canDeleteTimeEntry(actor, { userId })) return false;
+    if (canManage) return true;
+    return employeeMayMutateWorkDate(date, today);
   }
 
   function openCreate(employee: AttendanceEmployee, day: AttendanceDay) {
-    if (!canEdit(employee.id)) return;
+    if (!canEdit(employee.id, day.date)) return;
     setConfirmId(null);
     setConfirming(false);
     setError("");
@@ -166,7 +171,7 @@ export function HoursBoard({
   }
 
   function openLog(log: AttendanceLog) {
-    const allowed = canEdit(log.userId);
+    const allowed = canEdit(log.userId, log.date);
     if (!allowed && log.userId !== currentUserId) return;
     setConfirmId(null);
     setConfirming(false);
@@ -283,7 +288,7 @@ export function HoursBoard({
                 const rowMarks = markByUser.get(employee.id);
                 const total = rowLogs ? [...rowLogs.values()].flat().reduce((sum, log) => sum + log.hours, 0) : 0;
                 const meta = [employee.jobTitle, employee.locationName].filter(Boolean).join(" · ");
-                const editable = canEdit(employee.id);
+                const editable = canManage || employee.id === currentUserId;
                 return (
                   <tr key={employee.id}>
                     <th className="sticky-name" scope="row">
@@ -351,7 +356,7 @@ export function HoursBoard({
               </thead>
               <tbody>
                 {listed.map((log) => {
-                  const editable = canEdit(log.userId);
+                  const editable = canEdit(log.userId, log.date);
                   return (
                     <tr key={log.id}>
                       <td>{formatLong(log.date)}</td>
@@ -402,7 +407,7 @@ export function HoursBoard({
               <form onSubmit={onSubmit} noValidate>
                 <h2 id={titleId}>{draft.id ? "Izmjena evidencije" : "Nova evidencija"}</h2>
                 <p className="hours-modal-copy">{draft.employeeName}, {formatLong(draft.date)}</p>
-                {draft.canEdit ? null : <p className="hours-lock">Otvoren dolazak zatvara se gumbom za odlazak. Tuđi zapis može mijenjati voditelj.</p>}
+                {draft.canEdit ? null : <p className="hours-lock">Otvoren dolazak zatvara se gumbom za odlazak. Prošle dane i tuđe zapise mijenja samo vlasnik ili voditelj.</p>}
                 <fieldset disabled={busy || !draft.canEdit}>
                   <div className="hours-times">
                     <label>

@@ -12,7 +12,7 @@ import { locationsFor } from "@/lib/ops";
 import { zagrebDay } from "@/lib/ops-rules";
 import { canApproveGoodsReceipt, canBookGoodsReceipt, canCreateGoodsReceipt } from "@/lib/permissions";
 import { getReceipt, listReceiptDocuments, listReceiptInventoryItems } from "@/lib/primke";
-import { RECEIPT_STATUS_LABELS, canEditGoodsReceipt, formatEur, type ReceiptStatus } from "@/lib/primke-rules";
+import { RECEIPT_STATUS_LABELS, canEditGoodsReceipt, employeeCanEditReceipt, formatEur, type ReceiptStatus } from "@/lib/primke-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,10 @@ export default async function PrimkaDetailPage({
       return <StatusCard eyebrow="PRIMKE" title="Primka nije pronađena." body="Provjerite poveznicu ili se vratite na popis." href="/primke" action="Natrag" />;
     }
     const status = receipt.status as ReceiptStatus;
-    const editable = canEditGoodsReceipt(status) && canCreateGoodsReceipt(user.role);
+    const editable =
+      canEditGoodsReceipt(status) &&
+      canCreateGoodsReceipt(user.role) &&
+      (user.role !== "EMPLOYEE" || employeeCanEditReceipt(user.id, { createdById: receipt.createdById, status }));
     const [locations, suppliers, items, documents] = editable
       ? await Promise.all([locationsFor(user), listSuppliers(user), listReceiptInventoryItems(user), listReceiptDocuments(user)])
       : [[], [], [], []];

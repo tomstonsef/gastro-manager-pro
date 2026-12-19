@@ -20,6 +20,31 @@ export type DocumentAccessRecord = {
   category?: string | null;
 };
 
+const BUSINESS_DOCUMENT_CATEGORIES = new Set([
+  "UGOVOR_NAJAM",
+  "UGOVOR_DOBAVLJAC",
+  "RACUN_DOBAVLJAC",
+  "REZIJE",
+  "ATEST_DOZVOLA",
+  "EVIDENCIJA_RADA",
+  "HACCP",
+  "ATEST",
+  "DECISION",
+  "PERMIT",
+  "INSPECTION",
+  "SUPPLIER_CONTRACT",
+]);
+
+/**
+ * Company and location files stay with OWNER/MANAGER unless someone deliberately opens them.
+ * Employee-linked personal papers remain visible to that worker by default.
+ */
+export function defaultRestrictedToOwnerManager(input: { category: string; userId?: string | null }): boolean {
+  if (input.category === "EVIDENCIJA_RADA") return true;
+  if (BUSINESS_DOCUMENT_CATEGORIES.has(input.category)) return true;
+  return !input.userId;
+}
+
 export function canSeeWorkTimeEvidence(role: UserRole): boolean {
   return canSeeRestrictedDocuments(role);
 }

@@ -38,6 +38,28 @@ export function canEditGoodsReceipt(status: ReceiptStatus): boolean {
   return status === "DRAFT" || status === "REJECTED";
 }
 
+/** Employees may open another worker's receipt only after it leaves draft/rejected. */
+export function employeeCanSeeReceipt(
+  actorId: string,
+  receipt: { createdById: string | null; status: ReceiptStatus },
+): boolean {
+  if (receipt.createdById === actorId) return true;
+  return receipt.status !== "DRAFT" && receipt.status !== "REJECTED";
+}
+
+export function employeeCanEditReceipt(
+  actorId: string,
+  receipt: { createdById: string | null; status: ReceiptStatus },
+): boolean {
+  return receipt.createdById === actorId && canEditGoodsReceipt(receipt.status);
+}
+
+export function employeeReceiptVisibility(actorId: string) {
+  return {
+    OR: [{ createdById: actorId }, { status: { notIn: ["DRAFT", "REJECTED"] as ReceiptStatus[] } }],
+  };
+}
+
 export function toCents(value: number): number {
   return Math.round(value * 100);
 }

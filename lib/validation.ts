@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const pinSchema = z.object({
-  userId: z.string().trim().min(1).max(64).regex(/^[a-z0-9]+$/i),
+  identifier: z.string().trim().min(1).max(120),
+  companyId: z.string().trim().min(1).max(64).regex(/^[a-z0-9]+$/i),
   pin: z.string().max(6).regex(/^\d{4,6}$/),
 });
 

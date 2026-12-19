@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import {
   buildZipArchive,
@@ -50,6 +51,7 @@ export async function GET() {
 
   const zip = buildZipArchive(entries);
   const fileName = evidencijaZipDownloadName(zagrebDay(new Date()));
+  await writeAudit(actor, "DOCUMENT_DOWNLOAD", "Document", "evidencija-zip", "Preuzeta evidencija radnog vremena (ZIP).");
   return new NextResponse(new Uint8Array(zip), {
     headers: {
       "Content-Type": "application/zip",

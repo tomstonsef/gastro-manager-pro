@@ -6,7 +6,7 @@ import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canManageCompany, canManageEmployees } from "@/lib/permissions";
+import { canManageCompany, canManageEmployees, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -22,6 +22,7 @@ export function AppShell({
 }) {
   const staff = canManageEmployees(user.role);
   const company = canManageCompany(user.role);
+  const wolt = canManageWolt(user.role);
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -66,9 +67,11 @@ export function AppShell({
         <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
         </Link>
-        <Link className={active === "wolt" ? "nav-item active" : "nav-item"} href="/wolt">
-          <Bike size={18} /> Wolt
-        </Link>
+        {wolt ? (
+          <Link className={active === "wolt" ? "nav-item active" : "nav-item"} href="/wolt">
+            <Bike size={18} /> Wolt
+          </Link>
+        ) : null}
         <div className="sidebar-bottom">
           {company ? (
             <Link className={active === "company" ? "nav-item active" : "nav-item"} href="/company">
@@ -115,7 +118,7 @@ export function AppShell({
           <Link href="/inventory">Skladište</Link>
           <Link href="/primke">Primke</Link>
           <Link href="/finance">Financije</Link>
-          <Link href="/wolt">Wolt</Link>
+          {wolt ? <Link href="/wolt">Wolt</Link> : null}
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>
           <Link href="/hours">Sati</Link>

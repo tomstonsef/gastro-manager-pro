@@ -68,7 +68,7 @@ function readBody(input: unknown): { ok: true; value: Omit<Parameters<typeof sav
 
 function failure(error: unknown) {
   if (error instanceof OpsError) {
-    const status = error.message.includes("nije pronađena") ? 404 : /ovlast|vlastit/.test(error.message) ? 403 : 400;
+    const status = error.message.includes("nije pronađena") ? 404 : /ovlast|vlastit|Prošle|opsegu/.test(error.message) ? 403 : 400;
     return NextResponse.json({ error: error.message }, { status, headers: NO_STORE });
   }
   if (isDatabaseUnavailable(error)) {

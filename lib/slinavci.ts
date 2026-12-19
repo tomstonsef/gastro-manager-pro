@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma, type RetailReceiptStatus } from "@prisma/client";
+import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -199,6 +200,7 @@ export async function createSlinavac(
     },
     include: receiptInclude,
   });
+  await writeAudit(actor, "SLINAVAC_CREATE", "RetailReceipt", row.id, "Slinavac je zaprimljen.");
   return serializeSlinavac(row);
 }
 
@@ -255,6 +257,9 @@ export async function updateSlinavac(actor: SlinavacActor | null, id: string, pa
     data,
     include: receiptInclude,
   });
+  if (actor) {
+    await writeAudit(actor, "SLINAVAC_UPDATE", "RetailReceipt", row.id, "Slinavac je ažuriran.");
+  }
   return serializeSlinavac(row);
 }
 
@@ -265,5 +270,6 @@ export async function deleteSlinavac(actor: SlinavacActor, id: string) {
   });
   if (!existing) throw new SlinavciError("Slinavac nije pronađen.", 404);
   await prisma.retailReceipt.delete({ where: { id: existing.id } });
+  await writeAudit(actor, "SLINAVAC_DELETE", "RetailReceipt", existing.id, "Slinavac je obrisan.");
   return existing;
 }

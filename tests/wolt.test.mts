@@ -24,7 +24,7 @@ import {
   type WoltEntryView,
 } from "../lib/wolt-rules.ts";
 
-test("owners, admins and managers manage Wolt; employees only view", () => {
+test("owners, admins and managers manage Wolt; employees cannot view financials", () => {
   assert.equal(canManageWolt("OWNER"), true);
   assert.equal(canManageWolt("ADMIN"), true);
   assert.equal(canManageWolt("MANAGER"), true);

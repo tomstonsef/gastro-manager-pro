@@ -3,7 +3,8 @@ import type { ShiftKind, TimeEntryKind } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import type { AttendanceEmployee, AttendanceLog, AttendanceMark, ShiftBadge } from "@/lib/hours-view";
 import { prisma } from "@/lib/prisma";
-import { assignedLocations, locationNamesLabel, membershipAtLocationWhere } from "@/lib/membership-locations";
+import { attendanceMembershipWhere, attendanceRecordWhere } from "@/lib/hours-access";
+import { assignedLocations, locationNamesLabel } from "@/lib/membership-locations";
 import { addIsoDays, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 const ROLE_RANK = { EMPLOYEE: 1, MANAGER: 2, ADMIN: 3, OWNER: 4 } as const;
@@ -11,13 +12,14 @@ const ROLE_RANK = { EMPLOYEE: 1, MANAGER: 2, ADMIN: 3, OWNER: 4 } as const;
 export async function loadAttendance(actor: CurrentUser, from: string, to: string, locationId?: string) {
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${addIsoDays(to, 1)}T00:00:00.000Z`);
-  const locationFilter = locationId?.trim() || undefined;
+  const membershipScope = attendanceMembershipWhere(actor, locationId);
+  const recordScope = attendanceRecordWhere(actor, locationId);
   const [memberships, entries, shifts] = await Promise.all([
     prisma.membership.findMany({
       where: {
         companyId: actor.companyId,
         status: "ACTIVE",
-        ...(locationFilter ? membershipAtLocationWhere(locationFilter) : {}),
+        ...membershipScope,
       },
       select: {
         role: true,
@@ -31,7 +33,7 @@ export async function loadAttendance(actor: CurrentUser, from: string, to: strin
       where: {
         companyId: actor.companyId,
         startedAt: { gte: start, lt: end },
-        ...(locationFilter ? { locationId: locationFilter } : {}),
+        ...recordScope,
       },
       select: {
         id: true,
@@ -47,7 +49,12 @@ export async function loadAttendance(actor: CurrentUser, from: string, to: strin
       orderBy: { startedAt: "asc" },
     }),
     prisma.shift.findMany({
-      where: { companyId: actor.companyId, startsAt: { gte: start, lt: end }, kind: { not: "WORK" } },
+      where: {
+        companyId: actor.companyId,
+        startsAt: { gte: start, lt: end },
+        kind: { not: "WORK" },
+        ...recordScope,
+      },
       select: { userId: true, startsAt: true, kind: true },
     }),
   ]);

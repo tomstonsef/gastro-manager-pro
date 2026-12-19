@@ -2,25 +2,37 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { DocumentCategory } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
-import { canSetRestrictedDocuments, safeDocumentReturnTo } from "@/lib/document-access";
+import { canSetRestrictedDocuments, defaultRestrictedToOwnerManager, safeDocumentReturnTo } from "@/lib/document-access";
 import { parseDateOnly } from "@/lib/employee-input";
 import { OpsError, saveDocumentRecord, saveSanitaryCard } from "@/lib/ops";
 import { DOCUMENT_LABELS, DOCUMENT_TYPE_ERROR, isAllowedDocument, resolvedDocumentMime, restrictedFlagFromForm } from "@/lib/ops-rules";
+import { isSameOrigin } from "@/lib/origin";
+import { canManageEmployees } from "@/lib/permissions";
 import { deleteDocumentBytes, StorageError, storageConfigured, STORAGE_MISSING_MESSAGE, uploadDocumentBytes } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function restrictedFromUpload(role: Parameters<typeof canSetRestrictedDocuments>[0], category: string, form: FormData) {
-  if (!canSetRestrictedDocuments(role)) return category === "EVIDENCIJA_RADA";
+function restrictedFromUpload(
+  role: Parameters<typeof canSetRestrictedDocuments>[0],
+  category: string,
+  userId: string,
+  form: FormData,
+) {
+  const fallback = defaultRestrictedToOwnerManager({ category, userId });
+  if (!canSetRestrictedDocuments(role)) return fallback || category === "EVIDENCIJA_RADA";
   const values = form.getAll("restrictedToOwnerManager");
-  if (values.length === 0) return category === "EVIDENCIJA_RADA";
+  if (values.length === 0) return fallback;
   return restrictedFlagFromForm(values);
 }
 
 export async function POST(request: Request) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: "Zahtjev nije prihvaćen." }, { status: 403 });
   const actor = await getCurrentUser();
   if (!actor) return NextResponse.json({ error: "Prijava je obavezna." }, { status: 401 });
+  if (!canManageEmployees(actor.role)) {
+    return NextResponse.json({ error: "Nemate ovlast za prijenos dokumenata." }, { status: 403 });
+  }
   const form = await request.formData();
   const file = form.get("file");
   const hasFile = file instanceof File && file.size > 0;
@@ -76,7 +88,7 @@ export async function POST(request: Request) {
         issueDate: parseDateOnly(String(form.get("issueDate") ?? "")),
         expiresOn: parseDateOnly(String(form.get("expiresOn") ?? "")),
         notes: String(form.get("notes") ?? ""),
-        restrictedToOwnerManager: restrictedFromUpload(actor.role, category, form),
+        restrictedToOwnerManager: restrictedFromUpload(actor.role, category, String(form.get("userId") ?? ""), form),
       });
     }
   } catch (error) {

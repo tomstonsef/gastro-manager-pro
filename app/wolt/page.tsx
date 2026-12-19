@@ -17,6 +17,9 @@ export default async function WoltPage({ searchParams }: { searchParams: Promise
   try {
     const user = await getCurrentUser();
     if (!user) redirect("/login");
+    if (!canManageWolt(user.role)) {
+      return <StatusCard eyebrow="WOLT" title="Pristup nije dopušten." body="Wolt promet i isplate vide vlasnik, administrator i voditelj." href="/" action="Natrag" />;
+    }
     const today = zagrebDay(new Date());
     const requested = resolvePeriod({ preset: query.period, from: query.from, to: query.to, today });
     const period = requested.ok ? requested : { ...monthBounds(today), preset: "month" as const };

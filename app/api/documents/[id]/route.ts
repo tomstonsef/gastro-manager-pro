@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { canSetRestrictedDocuments } from "@/lib/document-access";
 import {
@@ -50,6 +51,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
         fileName: document.fileName,
         oib,
       });
+      await writeAudit(actor, "DOCUMENT_DOWNLOAD", "Document", document.id, `Preuzet dokument „${document.title}”.`);
       return new NextResponse(Buffer.from(encrypted.bytes), {
         headers: {
           "Content-Type": encrypted.mimeType,
@@ -61,6 +63,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ error: "Dokument nije moguće zaštititi lozinkom." }, { status: 500, headers: NO_STORE });
     }
   }
+  await writeAudit(actor, "DOCUMENT_DOWNLOAD", "Document", document.id, `Preuzet dokument „${document.title}”.`);
   return new NextResponse(new Uint8Array(bytes), {
     headers: {
       "Content-Type": document.mimeType,

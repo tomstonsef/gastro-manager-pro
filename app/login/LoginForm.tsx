@@ -1,13 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { LOGIN_FAILED_MESSAGE } from "@/lib/login-id";
 
-export function LoginForm({
-  employees,
-}: {
-  employees: { id: string; fullName: string; roleLabel: string }[];
-}) {
-  const [userId, setUserId] = useState(employees[0]?.id ?? "");
+export function LoginForm({ companyId }: { companyId: string }) {
+  const [identifier, setIdentifier] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,10 +17,10 @@ export function LoginForm({
       const response = await fetch("/api/auth/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, pin }),
+        body: JSON.stringify({ identifier, companyId, pin }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Prijava nije uspjela.");
+      if (!response.ok) throw new Error(result.error || LOGIN_FAILED_MESSAGE);
       window.location.href = "/";
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Dogodila se pogreška.");
@@ -34,14 +31,15 @@ export function LoginForm({
   return (
     <form onSubmit={submit}>
       <label>
-        Zaposlenik
-        <select className="login-select" value={userId} onChange={(event) => setUserId(event.target.value)} required>
-          {employees.map((employee) => (
-            <option key={employee.id} value={employee.id}>
-              {employee.fullName} · {employee.roleLabel}
-            </option>
-          ))}
-        </select>
+        E-mail ili ime i prezime
+        <input
+          required
+          autoComplete="username"
+          maxLength={120}
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          placeholder="ana@primjer.hr ili Ana Horvat"
+        />
       </label>
       <label>
         Osobni PIN
@@ -58,7 +56,7 @@ export function LoginForm({
         />
       </label>
       {error ? <div className="form-error">{error}</div> : null}
-      <button className="primary setup-submit" disabled={busy || !userId}>
+      <button className="primary setup-submit" disabled={busy || !identifier.trim()}>
         {busy ? "Prijava…" : "Prijavi se"}
       </button>
     </form>

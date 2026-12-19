@@ -1,6 +1,8 @@
 import "server-only";
 import type { DocumentCategory, Prisma, ShiftKind, TaskStatus, TimeEntryKind } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
+import { writeAudit } from "@/lib/audit";
+import { canMutateTimeEntry, HISTORICAL_HOURS_MESSAGE } from "@/lib/hours-access";
 import { canDeleteTimeEntry, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { parseDateOnly } from "@/lib/employee-input";
@@ -12,7 +14,7 @@ import {
   membershipLocationWhere,
   overlapsLocations,
 } from "@/lib/membership-locations";
-import { documentWhere, employeeDocumentWhere } from "@/lib/document-access";
+import { defaultRestrictedToOwnerManager, documentWhere, employeeDocumentWhere } from "@/lib/document-access";
 import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 export class OpsError extends Error {
@@ -276,6 +278,9 @@ export async function saveGridTimeEntry(
   const userId = manages(actor) ? input.userId : actor.id;
   if (userId !== input.userId && !manages(actor)) throw new OpsError("Možete upisivati samo vlastite sate.");
   if (!manages(actor) && input.userId !== actor.id) throw new OpsError("Možete upisivati samo vlastite sate.");
+  if (!manages(actor) && !canMutateTimeEntry(actor, { userId, startedAt: input.startedAt })) {
+    throw new OpsError(HISTORICAL_HOURS_MESSAGE);
+  }
   await companyLocation(actor, input.locationId);
   await companyEmployee(actor, userId, input.locationId);
   if (!input.id) {
@@ -294,12 +299,14 @@ export async function saveGridTimeEntry(
   }
   const existing = await prisma.timeEntry.findFirst({
     where: { id: input.id, companyId: actor.companyId },
-    select: { id: true, userId: true },
+    select: { id: true, userId: true, locationId: true, startedAt: true, user: { select: { fullName: true } } },
   });
   if (!existing) throw new OpsError("Evidencija nije pronađena.");
+  locationGuard(actor, existing.locationId);
   if (!canDeleteTimeEntry(actor, existing)) throw new OpsError("Možete uređivati samo vlastitu evidenciju.");
+  if (!canMutateTimeEntry(actor, existing)) throw new OpsError(HISTORICAL_HOURS_MESSAGE);
   if (existing.userId !== userId) throw new OpsError("Zaposlenika na zapisu nije moguće promijeniti.");
-  return prisma.timeEntry.update({
+  const saved = await prisma.timeEntry.update({
     where: { id: existing.id },
     data: {
       locationId: input.locationId,
@@ -310,15 +317,25 @@ export async function saveGridTimeEntry(
     },
     select: timeEntrySelect,
   });
+  await writeAudit(
+    actor,
+    "TIME_ENTRY_UPDATE",
+    "TimeEntry",
+    existing.id,
+    `Izmijenjena evidencija sati: ${existing.user.fullName}, ${zagrebDay(existing.startedAt)}.`,
+  );
+  return saved;
 }
 
 export async function deleteTimeEntry(actor: CurrentUser, id: string) {
   const existing = await prisma.timeEntry.findFirst({
     where: { id, companyId: actor.companyId },
-    select: { id: true, userId: true, startedAt: true, user: { select: { fullName: true } } },
+    select: { id: true, userId: true, locationId: true, startedAt: true, user: { select: { fullName: true } } },
   });
   if (!existing) throw new OpsError("Evidencija nije pronađena.");
+  locationGuard(actor, existing.locationId);
   if (!canDeleteTimeEntry(actor, existing)) throw new OpsError("Možete brisati samo vlastitu evidenciju.");
+  if (!canMutateTimeEntry(actor, existing)) throw new OpsError(HISTORICAL_HOURS_MESSAGE);
   const summary = `Obrisana evidencija sati: ${existing.user.fullName}, ${zagrebDay(existing.startedAt)}.`;
   await prisma.$transaction([
     prisma.timeEntry.delete({ where: { id: existing.id } }),
@@ -563,7 +580,8 @@ export async function saveDocumentRecord(actor: CurrentUser, input: { id: string
       issueDate: input.issueDate,
       expiresOn: input.expiresOn,
       notes: input.notes.trim() || null,
-      restrictedToOwnerManager: input.restrictedToOwnerManager === true,
+      restrictedToOwnerManager:
+        input.restrictedToOwnerManager ?? defaultRestrictedToOwnerManager({ category: input.category, userId: input.userId }),
       events: { create: { actorId: actor.id, summary: "Dokument je dodan." } },
     },
   });
@@ -632,6 +650,20 @@ export async function updateDocument(actor: CurrentUser, id: string, input: { ti
       events: { create: { actorId: actor.id, summary: "Podaci dokumenta su ažurirani." } },
     },
   });
+  if (
+    input.restrictedToOwnerManager !== undefined &&
+    input.restrictedToOwnerManager !== document.restrictedToOwnerManager
+  ) {
+    await writeAudit(
+      actor,
+      "DOCUMENT_RESTRICTION",
+      "Document",
+      document.id,
+      input.restrictedToOwnerManager
+        ? `Dokument „${document.title}” je ograničen na vlasnika i voditelja.`
+        : `Dokument „${document.title}” je otvoren zaposlenicima.`,
+    );
+  }
 }
 
 export async function updateDocumentRestriction(actor: CurrentUser, id: string, restrictedToOwnerManager: boolean) {
@@ -645,6 +677,15 @@ export async function updateDocumentRestriction(actor: CurrentUser, id: string, 
       events: { create: { actorId: actor.id, summary: restrictedToOwnerManager ? "Dokument je ograničen na vlasnika i voditelja." : "Dokument je vidljiv zaposleniku." } },
     },
   });
+  await writeAudit(
+    actor,
+    "DOCUMENT_RESTRICTION",
+    "Document",
+    document.id,
+    restrictedToOwnerManager
+      ? `Dokument „${document.title}” je ograničen na vlasnika i voditelja.`
+      : `Dokument „${document.title}” je otvoren zaposlenicima.`,
+  );
 }
 
 export async function listExpiryAlerts(actor: CurrentUser, days: number) {
@@ -728,7 +769,5 @@ export async function expiringDocumentCount(actor: CurrentUser) {
 }
 
 async function audit(actor: CurrentUser, action: string, entityType: string, entityId: string, summary: string) {
-  await prisma.auditLog.create({
-    data: { companyId: actor.companyId, actorId: actor.id, action, entityType, entityId, summary },
-  });
+  await writeAudit(actor, action, entityType, entityId, summary);
 }

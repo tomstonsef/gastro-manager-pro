@@ -1,5 +1,6 @@
 import "server-only";
 import type { FinanceCategory, FinanceKind, PaymentStatus } from "@prisma/client";
+import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth";
 import { categoryMatchesKind, isOverdue, summarizeMonth, type FinanceKindName, type PaymentStatusName } from "@/lib/finance-rules";
 import { zagrebDay } from "@/lib/ops-rules";
@@ -142,11 +143,13 @@ export async function saveFinanceEntry(actor: CurrentUser, input: {
       where: { id: current.id },
       data: { ...data, paidAt: input.paymentStatus === "PAID" ? current.paidAt ?? paidAt : null },
     });
+    await writeAudit(actor, "FINANCE_UPDATE", "FinanceEntry", current.id, `Financijski unos „${title}” je ažuriran.`);
     return current.id;
   }
   const created = await prisma.financeEntry.create({
     data: { ...data, paidAt, companyId: actor.companyId, createdById: actor.id },
   });
+  await writeAudit(actor, "FINANCE_CREATE", "FinanceEntry", created.id, `Financijski unos „${title}” je dodan.`);
   return created.id;
 }
 
@@ -157,6 +160,7 @@ export async function markFinancePaid(actor: CurrentUser, id: string) {
   inScope(actor, current.locationId);
   if (current.paymentStatus === "PAID") return;
   await prisma.financeEntry.update({ where: { id: current.id }, data: { paymentStatus: "PAID", paidAt: new Date() } });
+  await writeAudit(actor, "FINANCE_PAID", "FinanceEntry", current.id, `Financijski unos „${current.title}” je označen plaćenim.`);
 }
 
 export async function deleteFinanceEntry(actor: CurrentUser, id: string) {
@@ -165,4 +169,5 @@ export async function deleteFinanceEntry(actor: CurrentUser, id: string) {
   if (!current) throw new FinanceError("Unos nije pronađen.");
   inScope(actor, current.locationId);
   await prisma.financeEntry.delete({ where: { id: current.id } });
+  await writeAudit(actor, "FINANCE_DELETE", "FinanceEntry", current.id, `Financijski unos „${current.title}” je obrisan.`);
 }
