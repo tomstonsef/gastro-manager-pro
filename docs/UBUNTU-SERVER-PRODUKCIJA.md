@@ -1,68 +1,119 @@
-# ZAP Manager na Ubuntu Serveru 24.04 LTS
+# ZAP Manager na Ubuntu Serveru
 
-Ovaj vodič pokreće cijelu ZAP aplikaciju na vlastitom poslužitelju PONGRAC d.o.o. (64 GB RAM, 2 TB) bez Vercela i bez Supabasea. Postojeći Vercel + Supabase deploy ostaje nepromijenjen: tamo i dalje vrijede `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY`.
+Ovaj vodič pokreće ZAP Manager na vlastitom Ubuntu poslužitelju, bez Vercela i bez Supabasea. Postojeći Vercel + Supabase deploy ostaje nepromijenjen: tamo i dalje vrijede `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY`. `NEXT_STANDALONE=1` koristi samo Docker image.
+
+Podržani sustavi: Ubuntu Server 24.04 LTS i 26.04 LTS. Zadane memorijske postavke su za stroj s 8 GB RAM-a. Predlošci za 16, 32 i 64 GB su u `.env.ubuntu.example`.
 
 ## Što se vrti na poslužitelju
 
-- `db`: PostgreSQL 16, podaci na `/srv/zap/postgres`
+- `db`: PostgreSQL 17 (`postgres:17-alpine`), podaci na `/srv/zap/postgres`
 - `app`: Next.js standalone, dokumenti na `/srv/zap/documents`
 - `caddy` (profil `caddy`): HTTPS s Let's Encrypt
 - `cloudflared` (profil `tunnel`): Cloudflare Tunnel, bez otvaranja portova na routeru
 
 Arhiva datoteka koristi `STORAGE_DRIVER=local`. Datoteke ostaju na disku poslužitelja.
 
-## 1. Priprema Ubuntu poslužitelja
+Compose projekt se zove `zap`, pa su spremnici `zap-db-1` i `zap-app-1`.
 
-Kopirajte repozitorij na poslužitelj, zatim:
+## 1. Čista instalacija Ubuntu LTS-a
+
+1. Instalirajte Ubuntu Server 24.04 LTS ili 26.04 LTS.
+2. Uključite OpenSSH.
+3. Ažurirajte sustav:
 
 ```bash
-sudo bash deploy/ubuntu/setup-ubuntu.sh
+sudo apt-get update && sudo apt-get upgrade -y
+```
+
+4. Klonirajte ili kopirajte ovaj repozitorij, npr. u `/opt/zap`.
+
+## 2. Priprema poslužitelja i administratori
+
+```bash
+cd /opt/zap
+sudo bash deploy/ubuntu/setup-ubuntu.sh --admin ime.prezime
 ```
 
 Skripta je idempotentna. Instalira Docker CE i Compose plugin, UFW, Fail2ban i unattended-upgrades te stvara:
 
-- `/srv/zap/postgres`
-- `/srv/zap/documents`
+- `/srv/zap/postgres` (UID 70, PostgreSQL)
+- `/srv/zap/documents` (UID 1001, aplikacija)
 - `/srv/zap/backups`
 
-UFW ostavlja otvoren samo SSH. Za Caddy kasnije otvorite 80 i 443. Cloudflare Tunnel te portove ne treba.
+Ako Docker još nema APT paket za trenutno Ubuntu izdanje, skripta pada natrag na `noble`.
 
-## 2. Tajne i pokretanje
-
-```bash
-cp deploy/ubuntu/.env.ubuntu.example .env
-```
-
-U `.env` upišite jake vrijednosti:
+Dodatne opcije:
 
 ```bash
-openssl rand -base64 24   # POSTGRES_PASSWORD
-openssl rand -base64 32   # AUTH_SECRET
-openssl rand -base64 24   # SETUP_TOKEN
+# Više administratora, svaki sa svojim računom
+sudo bash deploy/ubuntu/setup-ubuntu.sh --admin ana.horvat --admin ivan.kovac
+
+# Caddy treba 80/443
+sudo bash deploy/ubuntu/setup-ubuntu.sh --admin ime.prezime --open-http
+
+# Laptop koji mora ostati budan sa zatvorenim poklopcem
+sudo bash deploy/ubuntu/setup-ubuntu.sh --admin ime.prezime --laptop
 ```
 
-Pokretanje samo aplikacije i baze (korisno za lokalnu provjeru prije javnog ulaza):
+`--laptop` piše `/etc/systemd/logind.conf.d/server-lid.conf`. UFW po zadanome ostavlja otvoren samo `22/tcp`.
+
+Odjavite se i prijavite kao `ime.prezime` nakon što dodate SSH ključ ili lozinku. Novi docker članovi vrijede tek nakon nove prijave.
+
+## 3. Tajne
 
 ```bash
-docker compose -f docker-compose.ubuntu.yml --env-file .env up -d --build
+cp .env.ubuntu.example .env
 ```
 
-Provjera zdravlja iz containera:
+U `.env` upišite jake vrijednosti. Hex lozinka ne lomi `DATABASE_URL`:
 
 ```bash
-docker compose -f docker-compose.ubuntu.yml exec app \
-  node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(console.log)"
+openssl rand -hex 24   # POSTGRES_PASSWORD
+openssl rand -hex 32   # AUTH_SECRET
+openssl rand -hex 24   # SETUP_TOKEN
 ```
 
-Očekivano: `{ status: "ok", db: "ok", storage: "local" }`.
+Za 16 GB RAM ili više otkomentirajte odgovarajući predložak u `.env`.
+
+Caddy i Cloudflare varijable smiju ostati prazne dok taj profil nije uključen. Compose v5 više ne ruši `up` zbog isključenih profila.
+
+## 4. Pokretanje
+
+Odaberite jedan način pristupa.
+
+### Lokalni test, SSH tunel ili Tailscale
+
+Aplikacija sluša samo na `127.0.0.1:3000`:
+
+```bash
+docker compose -f docker-compose.ubuntu.yml -f docker-compose.local.yml --env-file .env up -d --build
+```
+
+Provjera:
+
+```bash
+curl -fsS http://127.0.0.1:3000/api/health
+```
+
+Očekivano: `{"status":"ok","db":"ok","storage":"local"}`.
+
+SSH tunel s drugog računala:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 ime.prezime@posluzitelj
+```
+
+Zatim otvorite `http://127.0.0.1:3000`.
+
+Tailscale, nakon što je `tailscale` prijavljen na poslužitelju:
+
+```bash
+sudo tailscale serve --bg 3000
+```
 
 Prvi put otvorite `/setup` i unesite `SETUP_TOKEN`.
 
-## 3. Cloudflare Tunnel ili Caddy
-
-Odaberite jedan javni ulaz.
-
-### Cloudflare Tunnel (preporuka ako nema javne IP ili ne želite otvarati router)
+### Cloudflare Tunnel
 
 1. U Cloudflare Zero Trust stvorite tunel i kopirajte token.
 2. U `.env` postavite `CLOUDFLARE_TUNNEL_TOKEN`.
@@ -73,11 +124,13 @@ Odaberite jedan javni ulaz.
 docker compose -f docker-compose.ubuntu.yml --env-file .env --profile tunnel up -d --build
 ```
 
-### Caddy (Let's Encrypt na vlastitoj domeni)
+Portovi 80/443 na routeru nisu potrebni.
+
+### Caddy (Let's Encrypt)
 
 1. DNS A/AAAA zapis domene mora pokazivati na poslužitelj.
 2. U `.env` postavite `ZAP_DOMAIN` i `CADDY_EMAIL`.
-3. Otvorite portove:
+3. Otvorite portove ako setup nije pokrenut s `--open-http`:
 
 ```bash
 sudo ufw allow 80/tcp
@@ -90,32 +143,41 @@ sudo ufw allow 443/tcp
 docker compose -f docker-compose.ubuntu.yml --env-file .env --profile caddy up -d --build
 ```
 
-Caddy automatski izdaje certifikat i šalje HSTS te sigurnosna zaglavlja.
+Caddy izdaje certifikat i šalje HSTS te ista CSP zaglavlja kao aplikacija.
 
-## 4. Migracija sa Supabasea
+## 5. Migracija sa Supabasea
 
-1. Na postojećoj produkciji napravite dump baze:
+Skripta samo čita Supabase. Lokalna baza se prepisuje u jednoj transakciji.
 
-```bash
-pg_dump "$DIRECT_URL" -Fc -f zap-supabase.dump
-```
-
-2. Iz Supabase Storage preuzmite bucket `documents` (npr. rclone ili Supabase CLI) i kopirajte sadržaj u `/srv/zap/documents`. Putanje moraju ostati iste: `{companyId}/{documentId}/{fileName}`.
-
-3. Na Ubuntu poslužitelju pokrenite stack, zatim vratite bazu:
+1. Pokrenite Ubuntu stack barem jednom da Prisma stvori v2 shemu.
+2. Pokrenite:
 
 ```bash
-docker compose -f docker-compose.ubuntu.yml --env-file .env up -d db
-docker compose -f docker-compose.ubuntu.yml --env-file .env exec -T db \
-  pg_restore -U zap -d zap --clean --if-exists --no-owner < zap-supabase.dump
-docker compose -f docker-compose.ubuntu.yml --env-file .env up -d --build
+sudo bash deploy/ubuntu/migrate-from-supabase.sh
 ```
 
-4. Provjerite prijavu, preuzimanje dokumenta (uključujući OIB zaštitu za zaposlenike) i ZIP evidencije rada.
+3. Kad skripta zatraži, zalijepite `DIRECT_URL` ili `DATABASE_URL`. Unos je skriven i ne ispisuje se.
 
-`prisma migrate deploy` se izvršava pri svakom startu containera, pa shema ostaje usklađena.
+Skripta sama:
 
-## 5. Backup i restore
+- prepisuje `db.<ref>.supabase.co` i port `6543` na IPv4 session pooler, port `5432`
+- radi `pg_dump` 17 samo za podatke sheme `public`, bez `_prisma_migrations`
+- preskače legacy v1 lowercase tablice kojih nema u Prisma v2
+- uvozi u `zap-db-1` uz `ON_ERROR_STOP=1`
+- briše privremeni dump
+- ispisuje broj redaka, uključujući `Document`
+
+4. Iz Supabase Storage preuzmite bucket `documents` i kopirajte sadržaj u `/srv/zap/documents`. Putanje moraju ostati iste: `{companyId}/{documentId}/{fileName}`.
+
+```bash
+sudo chown -R 1001:1001 /srv/zap/documents
+```
+
+5. Provjerite prijavu, preuzimanje dokumenta (uključujući OIB zaštitu) i ZIP evidencije rada.
+
+`prisma migrate deploy` se izvršava pri svakom startu containera.
+
+## 6. Backup i restore
 
 Dnevni backup:
 
@@ -123,7 +185,7 @@ Dnevni backup:
 sudo bash deploy/ubuntu/backup.sh
 ```
 
-Skripta radi `pg_dump` u custom formatu, tar direktorija dokumenata, opcionalno GPG šifriranje (`BACKUP_GPG_PASSPHRASE`), briše lokalne kopije starije od 30 dana i, ako je postavljen `BACKUP_RCLONE_REMOTE`, šalje arhivu off-site.
+Skripta radi `pg_dump` 17 u custom formatu, tar dokumenata, opcionalno GPG šifriranje (`BACKUP_GPG_PASSPHRASE`), briše lokalne kopije starije od 30 dana i, ako je postavljen `BACKUP_RCLONE_REMOTE`, šalje arhivu off-site.
 
 Primjer crona (02:15):
 
@@ -139,6 +201,6 @@ sudo bash deploy/ubuntu/restore.sh /srv/zap/backups/zap-YYYYMMDD-HHMMSS.tar.gz
 
 Za šifrirani backup postavite `BACKUP_GPG_PASSPHRASE` prije restorea. Nakon restorea provjerite `/api/health` i jedno preuzimanje dokumenta.
 
-## 6. Što ostaje na Vercelu
+## 7. Što ostaje na Vercelu
 
-Ako i dalje koristite Vercel + Supabase, ne postavljajte `STORAGE_DRIVER=local`. Zadani driver ostaje Supabase čim postoje `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY`. `NEXT_STANDALONE=1` koristi samo Docker image; Vercel build se ne mijenja.
+Ako i dalje koristite Vercel + Supabase, ne postavljajte `STORAGE_DRIVER=local`. Zadani driver ostaje Supabase čim postoje `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY`. Docker, Compose i Ubuntu skripte ne ulaze u Vercel build.

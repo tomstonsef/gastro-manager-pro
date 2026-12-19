@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provjereni restore: zaustavi aplikaciju, vrati bazu i dokumente, ponovno pokreni.
+# Provjereni restore: zaustavi aplikaciju, vrati bazu (PostgreSQL 17) i dokumente, ponovno pokreni.
 # Upotreba:
 #   sudo bash deploy/ubuntu/restore.sh /srv/zap/backups/zap-YYYYMMDD-HHMMSS.tar.gz
 #   sudo bash deploy/ubuntu/restore.sh /srv/zap/backups/zap-YYYYMMDD-HHMMSS.tar.gz.gpg
@@ -59,7 +59,7 @@ fi
 echo "Zaustavljam aplikaciju..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" stop app
 
-echo "Vraćam PostgreSQL..."
+echo "Vraćam PostgreSQL 17..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T db \
   pg_restore -U "${POSTGRES_USER:-zap}" -d "${POSTGRES_DB:-zap}" --clean --if-exists --no-owner \
   < "${DUMP}"
@@ -68,9 +68,11 @@ echo "Vraćam dokumente..."
 mkdir -p "${DOCUMENTS_DIR}"
 tar -C "$(dirname "${DOCUMENTS_DIR}")" -xzf "${DOCS}"
 chown -R 1001:1001 "${DOCUMENTS_DIR}"
+chmod 750 "${DOCUMENTS_DIR}"
 
 echo "Pokrećem aplikaciju..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" start app
 
-echo "Restore je završen. Provjerite: curl -fsS http://127.0.0.1:3000/api/health"
-echo "Ako aplikacija nije objavljena na hostu, koristite: docker compose -f docker-compose.ubuntu.yml exec app node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>r.text()).then(console.log)\""
+echo "Restore je završen."
+echo "Ako je uključen docker-compose.local.yml: curl -fsS http://127.0.0.1:3000/api/health"
+echo "Inače: docker compose -f docker-compose.ubuntu.yml exec app node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>r.text()).then(console.log)\""
