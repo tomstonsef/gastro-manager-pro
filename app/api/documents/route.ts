@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { DocumentCategory } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
-import { canSetRestrictedDocuments } from "@/lib/document-access";
+import { canSetRestrictedDocuments, safeDocumentReturnTo } from "@/lib/document-access";
 import { parseDateOnly } from "@/lib/employee-input";
 import { OpsError, saveDocumentRecord, saveSanitaryCard } from "@/lib/ops";
 import { DOCUMENT_LABELS, DOCUMENT_TYPE_ERROR, isAllowedDocument, resolvedDocumentMime, restrictedFlagFromForm } from "@/lib/ops-rules";
@@ -81,6 +81,7 @@ export async function POST(request: Request) {
     const message = error instanceof OpsError ? error.message : "Dokument nije spremljen.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
-  const next = form.get("sanitary") === "1" ? `/employees/${String(form.get("userId") ?? "")}` : "/documents";
+  const fallback = form.get("sanitary") === "1" ? `/employees/${String(form.get("userId") ?? "")}` : "/documents";
+  const next = safeDocumentReturnTo(form.get("returnTo")) ?? fallback;
   return NextResponse.redirect(new URL(next, request.url), 303);
 }

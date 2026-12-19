@@ -156,6 +156,22 @@ a.nav-item{text-decoration:none;color:#696d65}a.nav-item.active{color:var(--gree
 .data-table td .tag,.lead + p .tag{display:inline-flex;margin-top:6px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
 @media(max-width:600px){.location-chips,.location-badges{gap:6px}.location-chip{padding:8px 10px}}
 
+.employee-docs{margin:28px 0 8px;display:grid;gap:18px}
+.employee-docs-head h2,.evidencija-block h3,.employee-other-docs h3,.employee-doc-upload h2{font:700 18px var(--font-display),"Josefin Sans",sans-serif;margin:0}
+.employee-docs-head p,.evidencija-block>p{margin:6px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.employee-sanitary-files,.employee-doc-list{display:grid;gap:8px}
+.employee-doc-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#F9F5EC;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.employee-doc-row strong{display:block;color:var(--ink);font-size:14px}
+.employee-doc-row span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.employee-doc-row .tag{display:inline-flex;margin:6px 0 0;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.employee-doc-links{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.employee-doc-links a{color:var(--green-dark);font-weight:700;text-decoration:none;font-size:13px}
+.evidencija-block{background:#F3E6D4;border:1px solid #DDD1BC;border-left:4px solid #027851;border-radius:12px;padding:16px 18px;display:grid;gap:12px}
+.employee-other-docs{display:grid;gap:12px}
+.employee-doc-upload{margin:8px 0 22px}
+.data-table td .employee-doc-links span{display:inline;margin:0}
+@media(max-width:600px){.employee-doc-row{align-items:flex-start}.employee-docs{margin-top:22px}.evidencija-block{padding:14px}}
+
 html{background:var(--paper)}
 body{min-height:100vh;min-height:100dvh}
 .shell{min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)}

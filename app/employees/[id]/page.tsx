@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { EmployeeDocumentForm } from "@/app/employees/EmployeeDocumentForm";
+import { EmployeeDocuments } from "@/app/employees/EmployeeDocuments";
 import { EmployeeForm } from "@/app/employees/EmployeeForm";
 import { SanitaryForm } from "@/app/employees/SanitaryForm";
 import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
+import { canSetRestrictedDocuments, splitEmployeeDocuments } from "@/lib/document-access";
 import { assignableRoles, formatDateOnly } from "@/lib/employee-input";
-import { sanitaryByUser } from "@/lib/ops";
+import { listEmployeeDocuments, sanitaryByUser } from "@/lib/ops";
 import { sanitaryLabel } from "@/lib/ops-rules";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { centsToEuros } from "@/lib/money";
 import { canAssignRole, canManageEmployees, canSeeSalary } from "@/lib/permissions";
 import { getEmployee, listAssignableLocations } from "@/lib/staff";
+import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +32,16 @@ export default async function EditEmployeePage({
     const user = await getCurrentUser();
     if (!user) redirect("/login");
     if (!canManageEmployees(user.role)) redirect("/");
-    const [employee, locations, sanitary] = await Promise.all([
+    const [employee, locations, sanitary, documents] = await Promise.all([
       getEmployee(user, id),
       listAssignableLocations(user),
       sanitaryByUser(user, [id]),
+      listEmployeeDocuments(user, id),
     ]);
     if (!employee) notFound();
     const card = sanitaryLabel(sanitary.get(employee.id) ?? null, new Date());
+    const grouped = splitEmployeeDocuments(documents);
+    const storageReady = storageConfigured();
     const locationChoices = [
       ...locations,
       ...employee.locations.filter((location) => !locations.some((item) => item.id === location.id)),
@@ -49,6 +56,14 @@ export default async function EditEmployeePage({
         </p>
         <p className={card.tone === "expired" ? "tag bad" : card.tone === "soon" ? "tag warn" : card.tone === "ok" ? "tag ready" : "tag"}>{card.text}</p>
         <SanitaryForm userId={employee.id} locationId={employee.locationId} expiresOn={formatDateOnly(sanitary.get(employee.id) ?? null)} />
+        <EmployeeDocuments sanitary={grouped.sanitary} evidencija={grouped.evidencija} other={grouped.other} />
+        {storageReady ? null : <div className="form-error">{STORAGE_MISSING_MESSAGE}</div>}
+        <EmployeeDocumentForm
+          userId={employee.id}
+          locationId={employee.locationId}
+          enabled={storageReady}
+          canRestrict={canSetRestrictedDocuments(user.role)}
+        />
         <EmployeeForm
           userId={employee.id}
           saved={saved === "1"}

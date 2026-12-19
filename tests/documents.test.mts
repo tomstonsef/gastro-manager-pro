@@ -4,8 +4,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   canSeeRestrictedDocuments,
+  canSetRestrictedDocuments,
   documentVisibleTo,
   documentWhere,
+  employeeDocumentWhere,
+  safeDocumentReturnTo,
+  splitEmployeeDocuments,
   type DocumentAccessActor,
 } from "../lib/document-access.ts";
 import {
@@ -86,6 +90,92 @@ test("owners and managers can list and download restricted documents", () => {
   assert.equal(canSeeRestrictedDocuments("MANAGER"), true);
   assert.equal(documentVisibleTo(owner, restrictedOwn), true);
   assert.equal(documentVisibleTo(manager, restrictedOwn), true);
+});
+
+const admin: DocumentAccessActor = {
+  id: "adm-1",
+  role: "ADMIN",
+  companyId: "co-1",
+  locationIds: ["loc-1"],
+  managesAllLocations: true,
+};
+
+test("employee profile lists only that worker's documents and keeps restricted rows hidden from employees", () => {
+  const ownerWhere = employeeDocumentWhere(owner, "emp-1");
+  const managerWhere = employeeDocumentWhere(manager, "emp-1");
+  const adminWhere = employeeDocumentWhere(admin, "emp-1");
+  const employeeWhere = employeeDocumentWhere(employee, "emp-1");
+  assert.equal(ownerWhere.userId, "emp-1");
+  assert.equal(managerWhere.userId, "emp-1");
+  assert.equal(adminWhere.userId, "emp-1");
+  assert.equal(employeeWhere.userId, "emp-1");
+  assert.equal(ownerWhere.restrictedToOwnerManager, undefined);
+  assert.equal(managerWhere.restrictedToOwnerManager, undefined);
+  assert.equal(adminWhere.restrictedToOwnerManager, undefined);
+  assert.equal(employeeWhere.restrictedToOwnerManager, false);
+  assert.equal(canSeeRestrictedDocuments("ADMIN"), true);
+  assert.equal(canSetRestrictedDocuments("OWNER"), true);
+  assert.equal(canSetRestrictedDocuments("MANAGER"), true);
+  assert.equal(canSetRestrictedDocuments("EMPLOYEE"), false);
+  assert.equal(documentVisibleTo(admin, restrictedOwn), true);
+  assert.equal(documentVisibleTo(employee, restrictedOwn), false);
+  assert.equal(documentVisibleTo(employee, { ...restrictedOwn, userId: "emp-1", restrictedToOwnerManager: true }), false);
+});
+
+test("employee profile groups sanitary cards, work-time Excel files and every other linked document", () => {
+  const grouped = splitEmployeeDocuments([
+    { id: "1", category: "SANITARNA", userId: "emp-1" },
+    { id: "2", category: "SANITARY", userId: "emp-1" },
+    { id: "3", category: "EVIDENCIJA_RADA", userId: "emp-1" },
+    { id: "4", category: "UGOVOR_RAD", userId: "emp-1" },
+    { id: "5", category: "CONTRACT_ANNEX", userId: "emp-1" },
+    { id: "6", category: "WORK_PERMIT", userId: "emp-1" },
+    { id: "7", category: "PERSONAL", userId: "emp-1" },
+  ]);
+  assert.deepEqual(grouped.sanitary.map((document) => document.id), ["1", "2"]);
+  assert.deepEqual(grouped.evidencija.map((document) => document.id), ["3"]);
+  assert.deepEqual(grouped.other.map((document) => document.id), ["4", "5", "6", "7"]);
+});
+
+test("document upload returnTo only accepts employee and document paths", () => {
+  assert.equal(safeDocumentReturnTo("/employees/emp-1"), "/employees/emp-1");
+  assert.equal(safeDocumentReturnTo("/employees/emp-1/"), "/employees/emp-1");
+  assert.equal(safeDocumentReturnTo("/documents"), "/documents");
+  assert.equal(safeDocumentReturnTo("/documents/doc-9"), "/documents/doc-9");
+  assert.equal(safeDocumentReturnTo(" /documents/doc-9 "), "/documents/doc-9");
+  assert.equal(safeDocumentReturnTo("/employees"), null);
+  assert.equal(safeDocumentReturnTo("/finance"), null);
+  assert.equal(safeDocumentReturnTo("/login"), null);
+  assert.equal(safeDocumentReturnTo("https://evil.example/employees/emp-1"), null);
+  assert.equal(safeDocumentReturnTo("//evil.example"), null);
+  assert.equal(safeDocumentReturnTo("/employees/../login"), null);
+  assert.equal(safeDocumentReturnTo("/documents/../../etc/passwd"), null);
+  assert.equal(safeDocumentReturnTo("/employees/emp-1?next=https://evil.example"), null);
+  assert.equal(safeDocumentReturnTo("/employees/%2e%2e/login"), null);
+  assert.equal(safeDocumentReturnTo("/documents-evil"), null);
+  assert.equal(safeDocumentReturnTo(""), null);
+  assert.equal(safeDocumentReturnTo(null), null);
+});
+
+test("employee profile and document upload wire the new archive sections and safe return path", () => {
+  const profile = readFileSync(new URL("../app/employees/[id]/page.tsx", import.meta.url), "utf8");
+  const documentsUi = readFileSync(new URL("../app/employees/EmployeeDocuments.tsx", import.meta.url), "utf8");
+  const uploadForm = readFileSync(new URL("../app/employees/EmployeeDocumentForm.tsx", import.meta.url), "utf8");
+  const uploadRoute = readFileSync(new URL("../app/api/documents/route.ts", import.meta.url), "utf8");
+  assert.match(profile, /listEmployeeDocuments/);
+  assert.match(profile, /splitEmployeeDocuments/);
+  assert.match(profile, /Sanitarna iskaznica|SanitaryForm/);
+  assert.match(documentsUi, /Dokumenti radnika/);
+  assert.match(documentsUi, /Evidencija radnog vremena \(Excel\)/);
+  assert.match(documentsUi, /Svi ostali dokumenti radnika/);
+  assert.match(documentsUi, /\/api\/documents\/\$\{document\.id\}/);
+  assert.match(documentsUi, /\/documents\/\$\{document\.id\}/);
+  assert.match(documentsUi, /RESTRICTED_DOCUMENT_LABEL/);
+  assert.match(uploadForm, /Brzo učitavanje dokumenta za ovog radnika/);
+  assert.match(uploadForm, /name="returnTo"/);
+  assert.match(uploadForm, /name="userId"/);
+  assert.match(uploadForm, /canRestrict/);
+  assert.match(uploadRoute, /safeDocumentReturnTo/);
 });
 
 test("manual SQL for restricted documents is idempotent and records the Prisma migration", () => {

@@ -12,7 +12,7 @@ import {
   membershipLocationWhere,
   overlapsLocations,
 } from "@/lib/membership-locations";
-import { documentWhere } from "@/lib/document-access";
+import { documentWhere, employeeDocumentWhere } from "@/lib/document-access";
 import { addIsoDays, DOCUMENT_LABELS, EXPIRY_WARNING_DAYS, daysUntilExpiry, minutesBetween, zagrebDay } from "@/lib/ops-rules";
 
 export class OpsError extends Error {
@@ -483,6 +483,14 @@ export async function getDocument(actor: CurrentUser, id: string) {
     select: { ...documentSelect, events: { select: { id: true, summary: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
   });
   return document;
+}
+
+export async function listEmployeeDocuments(actor: CurrentUser, employeeId: string) {
+  return prisma.document.findMany({
+    where: employeeDocumentWhere(actor, employeeId),
+    select: documentSelect,
+    orderBy: { createdAt: "desc" },
+  });
 }
 
 async function assertDocumentLinks(actor: CurrentUser, input: { locationId: string; userId: string; supplierId: string }) {
