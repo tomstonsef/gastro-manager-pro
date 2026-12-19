@@ -9,7 +9,7 @@ import {
   uploadLocalDocumentBytes,
 } from "@/lib/storage-driver";
 
-export { DOCUMENT_BUCKET, resolveStorageDriver, type StorageDriver } from "@/lib/storage-driver";
+export { DOCUMENT_BUCKET, localStorageRoot, resolveStorageDriver, type StorageDriver } from "@/lib/storage-driver";
 
 export function storageConfigured(): boolean {
   return driverConfigured();

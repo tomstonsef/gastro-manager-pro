@@ -20,7 +20,7 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ["@prisma/client", "prisma", "@cantoo/pdf-lib"],
+  serverExternalPackages: ["@prisma/client", "prisma", "@cantoo/pdf-lib", "bcryptjs"],
   ...(standalone
     ? {
         output: "standalone" as const,

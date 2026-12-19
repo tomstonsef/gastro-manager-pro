@@ -1,6 +1,7 @@
 node_modules
 .next
 .git
+.gitignore
 .env
 .env.*
 !.env.example
@@ -8,3 +9,8 @@ npm-debug.log*
 coverage
 *.tsbuildinfo
 .DS_Store
+docs
+deploy
+tests
+*.md
+docker-compose*.yml

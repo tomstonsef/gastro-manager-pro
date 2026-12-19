@@ -102,7 +102,7 @@ Ovaj repozitorij ne može sam potvrditi produkcijski deploy: lozinka baze i `AUT
 
 ## Ubuntu Server
 
-Za vlastiti poslužitelj bez Vercela i Supabasea pogledajte `docs/UBUNTU-SERVER-PRODUKCIJA.md`. Tamo su Docker Compose, Caddy, Cloudflare Tunnel, migracija sa Supabasea te backup i restore.
+Za vlastiti poslužitelj bez Vercela i Supabasea pogledajte `docs/UBUNTU-SERVER-PRODUKCIJA.md`. Tamo su Ubuntu 24.04/26.04, Docker Compose, lokalni test, Tailscale, Caddy, Cloudflare Tunnel, migracija sa Supabasea te backup i restore. Primjer tajni je `.env.ubuntu.example`.
 
 ## Provjere
 

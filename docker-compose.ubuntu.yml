@@ -1,16 +1,21 @@
-# Produkcijski stack za Ubuntu Server 24.04 LTS (64 GB RAM / 2 TB).
-# Pokretanje:
+# Produkcijski stack za Ubuntu Server 24.04 / 26.04 LTS.
+# Pokretanje (lokalni test, bez javnog porta):
+#   docker compose -f docker-compose.ubuntu.yml -f docker-compose.local.yml --env-file .env up -d --build
+# Samo baza i aplikacija (app nije objavljen na hostu):
 #   docker compose -f docker-compose.ubuntu.yml --env-file .env up -d --build
 # HTTPS preko Caddyja:
 #   docker compose -f docker-compose.ubuntu.yml --env-file .env --profile caddy up -d --build
 # Cloudflare Tunnel (bez otvaranja portova na routeru):
 #   docker compose -f docker-compose.ubuntu.yml --env-file .env --profile tunnel up -d --build
+#
+# Caddy i cloudflared koriste :- zadane vrijednosti. Compose v5 interpolira i
+# isključene profile, pa :? ovdje ruši `up` kad profil nije uključen.
 
 name: zap
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-zap}
@@ -20,15 +25,15 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=4GB
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
       - -c
-      - effective_cache_size=16GB
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
       - -c
-      - work_mem=32MB
+      - work_mem=${PG_WORK_MEM:-16MB}
       - -c
-      - maintenance_work_mem=1GB
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-256MB}
       - -c
-      - max_connections=100
+      - max_connections=${PG_MAX_CONNECTIONS:-60}
     volumes:
       - /srv/zap/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -39,7 +44,7 @@ services:
       start_period: 20s
     networks:
       - zap
-    shm_size: 1gb
+    shm_size: ${PG_SHM_SIZE:-256mb}
 
   app:
     build:
@@ -62,7 +67,7 @@ services:
       SLINAVAC_WEBHOOK_SECRET: ${SLINAVAC_WEBHOOK_SECRET:-}
     volumes:
       - /srv/zap/documents:/data/documents
-    mem_limit: 8g
+    mem_limit: ${APP_MEM_LIMIT:-2g}
     expose:
       - "3000"
     healthcheck:
@@ -74,9 +79,9 @@ services:
           "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
-      timeout: 5s
+      timeout: 8s
       retries: 5
-      start_period: 50s
+      start_period: 90s
     networks:
       - zap
 
@@ -91,7 +96,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      ZAP_DOMAIN: ${ZAP_DOMAIN:?POSTAVITE ZAP_DOMAIN za Caddy}
+      ZAP_DOMAIN: ${ZAP_DOMAIN:-}
       CADDY_EMAIL: ${CADDY_EMAIL:-}
     volumes:
       - ./deploy/ubuntu/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -109,7 +114,7 @@ services:
         condition: service_healthy
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?POSTAVITE CLOUDFLARE_TUNNEL_TOKEN}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     networks:
       - zap
 

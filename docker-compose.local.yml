@@ -1,0 +1,8 @@
+# Lokalni override: aplikacija sluša samo na 127.0.0.1:3000.
+# Za SSH tunel, Tailscale ili brzi test bez Caddyja:
+#   docker compose -f docker-compose.ubuntu.yml -f docker-compose.local.yml --env-file .env up -d --build
+
+services:
+  app:
+    ports:
+      - "127.0.0.1:3000:3000"

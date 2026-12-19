@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Dnevni backup baze i dokumenata. Pokrenite iz korijena repozitorija ili cronom.
+# Dnevni backup baze (PostgreSQL 17) i dokumenata.
+# Pokrenite iz korijena repozitorija ili cronom.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -18,13 +19,25 @@ if [[ -f "${ENV_FILE}" ]]; then
   set +a
 fi
 
+if ! docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T db \
+  pg_isready -U "${POSTGRES_USER:-zap}" -d "${POSTGRES_DB:-zap}" >/dev/null; then
+  echo "Spremnik baze nije spreman. Pokrenite docker compose stack prije backupa." >&2
+  exit 1
+fi
+
 mkdir -p "${WORKDIR}"
 chmod 750 "${BACKUP_ROOT}" "${WORKDIR}"
 
-echo "Spremam PostgreSQL dump..."
+echo "Spremam PostgreSQL 17 dump iz spremnika db..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T db \
   pg_dump -U "${POSTGRES_USER:-zap}" -d "${POSTGRES_DB:-zap}" -Fc \
   > "${WORKDIR}/zap.dump"
+
+if [[ ! -s "${WORKDIR}/zap.dump" ]]; then
+  echo "pg_dump nije proizveo podatke." >&2
+  rm -rf "${WORKDIR}"
+  exit 1
+fi
 
 echo "Spremam dokumente..."
 tar -C "$(dirname "${DOCUMENTS_DIR}")" -czf "${WORKDIR}/documents.tar.gz" "$(basename "${DOCUMENTS_DIR}")"
