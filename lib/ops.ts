@@ -493,6 +493,34 @@ export async function listEmployeeDocuments(actor: CurrentUser, employeeId: stri
   });
 }
 
+function evidencijaWorkbookWhere(actor: CurrentUser): Prisma.DocumentWhereInput {
+  return {
+    AND: [
+      documentWhere(actor, { category: "EVIDENCIJA_RADA" }),
+      { storagePath: { not: null } },
+    ],
+  };
+}
+
+export async function listEvidencijaWorkbooks(actor: CurrentUser) {
+  return prisma.document.findMany({
+    where: evidencijaWorkbookWhere(actor),
+    select: {
+      id: true,
+      title: true,
+      fileName: true,
+      mimeType: true,
+      storagePath: true,
+      user: { select: { fullName: true } },
+    },
+    orderBy: [{ user: { fullName: "asc" } }, { title: "asc" }],
+  });
+}
+
+export async function countEvidencijaWorkbooks(actor: CurrentUser) {
+  return prisma.document.count({ where: evidencijaWorkbookWhere(actor) });
+}
+
 async function assertDocumentLinks(actor: CurrentUser, input: { locationId: string; userId: string; supplierId: string }) {
   if (input.locationId) await companyLocation(actor, input.locationId);
   if (input.userId && input.locationId) await companyEmployee(actor, input.userId, input.locationId);

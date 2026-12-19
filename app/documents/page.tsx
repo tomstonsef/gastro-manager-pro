@@ -8,7 +8,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { listSuppliers } from "@/lib/inventory";
 import { canSetRestrictedDocuments } from "@/lib/document-access";
-import { listDocuments, listExpiryAlerts, locationsFor, peopleForLocation } from "@/lib/ops";
+import { canDownloadEvidencijaZip } from "@/lib/evidencija-zip";
+import { countEvidencijaWorkbooks, listDocuments, listExpiryAlerts, locationsFor, peopleForLocation } from "@/lib/ops";
 import { DOCUMENT_LABELS, EMPLOYEE_DOCUMENT_PASSWORD_NOTICE, EXPIRY_WARNING_DAYS, expiryState, formatHrDate, RESTRICTED_DOCUMENT_LABEL } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
 import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
@@ -22,8 +23,12 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     const user = await getCurrentUser();
     if (!user) redirect("/login");
     const category = query.category && query.category in DOCUMENT_LABELS ? query.category as DocumentCategory : undefined;
-    const documents = await listDocuments(user, { q: query.q, category, expiring: query.expiring === "1" });
-    const alerts = await listExpiryAlerts(user, EXPIRY_WARNING_DAYS);
+    const canZip = canDownloadEvidencijaZip(user.role);
+    const [documents, alerts, evidencijaCount] = await Promise.all([
+      listDocuments(user, { q: query.q, category, expiring: query.expiring === "1" }),
+      listExpiryAlerts(user, EXPIRY_WARNING_DAYS),
+      canZip ? countEvidencijaWorkbooks(user) : Promise.resolve(0),
+    ]);
     const manager = canManageEmployees(user.role);
     const [locations, people, suppliers] = manager ? await Promise.all([locationsFor(user), peopleForLocation(user), listSuppliers(user)]) : [[], [], []];
     const storageReady = storageConfigured();
@@ -44,6 +49,15 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <label className="check"><input type="checkbox" name="expiring" value="1" defaultChecked={query.expiring === "1"} /> Istječe u 30 dana ili je isteklo</label>
           <button className="primary" type="submit">Filtriraj</button>
         </form>
+        {canZip && evidencijaCount > 0 ? (
+          <p>
+            {/* File download, not an app page. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a className="primary setup-link" href="/api/documents/evidencija-zip">
+              Preuzmi sve Excel tablice ({evidencijaCount})
+            </a>
+          </p>
+        ) : null}
         {manager ? <UploadForm locations={locations} people={people} suppliers={suppliers} enabled={storageReady} canRestrict={canSetRestrictedDocuments(user.role)} /> : null}
         <div className="table-wrap">
           <table className="data-table">
