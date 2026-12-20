@@ -173,6 +173,15 @@ test("leave and accounting routes enforce auth, CSRF, RBAC and GDPR", () => {
   assert.match(leaveLib, /writeAudit/);
   assert.match(accountingLib, /ACCOUNTING_EXPORT/);
   assert.match(accountingLib, /attendanceEmployeesForNn55/);
+  assert.match(accountingLib, /Račun \(izvan e-Računa\)/);
+  assert.match(accountingLib, /04_Poslovni_dokumenti_i_racuni/);
+  assert.doesNotMatch(accountingLib, /Slinavac/);
+  const accountingUi = readFileSync(new URL("../app/accounting-export/AccountingExportForm.tsx", import.meta.url), "utf8");
+  const accountingRules = readFileSync(new URL("../lib/accounting-export-rules.ts", import.meta.url), "utf8");
+  assert.match(accountingUi, /Računi \(izvan e-Računa\)/);
+  assert.match(accountingRules, /Računi \(izvan e-Računa\)/);
+  assert.doesNotMatch(accountingUi, /Slinavci/);
+  assert.doesNotMatch(accountingRules, /slinavci/);
   const originAt = leaveRoute.indexOf("isSameOrigin");
   const uploadAt = leaveRoute.indexOf("uploadDocumentBytes");
   assert.equal(originAt > 0 && uploadAt > originAt, true);

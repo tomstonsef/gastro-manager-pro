@@ -57,7 +57,7 @@ export function AccountingExportForm({
         <div className="stat"><span>EVIDENCIJE</span><strong>{preview.attendanceEmployees}</strong><small>Zaposlenici bez vlasničkih računa</small></div>
         <div className="stat"><span>NA ČEKANJU</span><strong>{preview.pendingLeave}</strong><small>Neodobreni zahtjevi u mjesecu</small></div>
         <div className="stat"><span>ODOBRENO</span><strong>{preview.approvedLeave}</strong><small>Zahtjevi i doznake</small></div>
-        <div className="stat"><span>DOKUMENTI</span><strong>{preview.slinavci + preview.documents + preview.receipts}</strong><small>Računi izvan e-Računa, primke i ostali dokumenti</small></div>
+        <div className="stat"><span>DOKUMENTI</span><strong>{preview.slinavci + preview.documents + preview.receipts}</strong><small>Računi (izvan e-Računa), primke i ostali dokumenti</small></div>
       </div>
       {preview.pendingLeave > 0 ? <p className="form-error">U odabranom mjesecu još ima {preview.pendingLeave} neodobrenih zahtjeva.</p> : null}
       <div className="accounting-check">

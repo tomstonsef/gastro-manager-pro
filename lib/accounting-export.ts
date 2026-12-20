@@ -353,11 +353,11 @@ export async function buildAccountingZip(
         receipt.status,
         receipt.document?.fileName ?? "",
       ]);
-      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_slinavci", receipt.document?.fileName, receipt.document?.storagePath);
+      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_racuni", receipt.document?.fileName, receipt.document?.storagePath);
     }
     for (const slinavac of slinavci) {
       rows.push([
-        "Slinavac",
+        "Račun (izvan e-Računa)",
         slinavac.invoiceNumber ?? "",
         slinavac.receiptDate ? slinavac.receiptDate.toISOString().slice(0, 10) : "",
         slinavac.supplierName ?? "",
@@ -366,7 +366,7 @@ export async function buildAccountingZip(
         slinavac.status,
         slinavac.fileName,
       ]);
-      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_slinavci", slinavac.fileName, slinavac.storageKey);
+      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_racuni", slinavac.fileName, slinavac.storageKey);
     }
     for (const document of documents) {
       rows.push([
@@ -379,9 +379,9 @@ export async function buildAccountingZip(
         "",
         document.fileName ?? "",
       ]);
-      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_slinavci", document.fileName, document.storagePath);
+      await maybeAttach(entries, files, notes, "04_Poslovni_dokumenti_i_racuni", document.fileName, document.storagePath);
     }
-    const summaryName = "04_Poslovni_dokumenti_i_slinavci/Poslovni_dokumenti.xlsx";
+    const summaryName = "04_Poslovni_dokumenti_i_racuni/Poslovni_dokumenti.xlsx";
     entries.push({ name: summaryName, data: buildXlsx([{ name: "Dokumenti", rows }]) });
     files.push(summaryName);
   }

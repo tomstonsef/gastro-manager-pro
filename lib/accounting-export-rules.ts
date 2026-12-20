@@ -5,7 +5,7 @@ export const ACCOUNTING_SECTION_LABELS: Record<AccountingSection, string> = {
   attendance: "Evidencija radnog vremena (NN 55/2024)",
   summary: "Sažetak sati i odsustava",
   leave: "Odobreni zahtjevi i doznake",
-  documents: "Poslovni dokumenti i računi izvan e-Računa",
+  documents: "Poslovni dokumenti i Računi (izvan e-Računa)",
 };
 
 export const ACCOUNTING_FORBIDDEN_ERROR = "Nemate ovlast za paket za knjigovodstvo.";
