@@ -456,7 +456,7 @@ export function HoursBoard({
   );
 }
 
-function CellView({ logs, badge }: { logs: AttendanceLog[]; badge?: "GO" | "BO" | "SD" }) {
+function CellView({ logs, badge }: { logs: AttendanceLog[]; badge?: "GO" | "BO" | "SD" | "SL" | "NP" }) {
   const hours = logs.reduce((sum, log) => sum + log.hours, 0);
   const first = logs[0];
   if (!first && badge) {

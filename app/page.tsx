@@ -6,7 +6,9 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  FileArchive,
   MapPin,
+  Palmtree,
   Package,
   PackageCheck,
   Receipt,
@@ -19,7 +21,8 @@ import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
-import { canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
+import { pendingLeaveCount } from "@/lib/leave";
+import { canExportAccounting, canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
 import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { OpsHomeAlerts } from "@/components/OpsHomeAlerts";
 import { complianceDashboardAlerts } from "@/lib/compliance";
@@ -45,6 +48,8 @@ const modules = [
   { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
   { icon: ClipboardCheck, title: "HACCP", description: "Temperature, prijem robe i check-liste smjene" },
   { icon: ShieldAlert, title: "Rokovi i atesti", description: "Zakonski i tehnički rokovi lokala" },
+  { icon: Palmtree, title: "Godišnji i odsustva", description: "Zahtjevi za GO, slobodne dane i bolovanja" },
+  { icon: FileArchive, title: "Paket za knjigovodstvo", description: "Mjesečni ZIP za LIMANI d.o.o." },
 ];
 
 export default async function Home() {
@@ -59,7 +64,9 @@ export default async function Home() {
       ? { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const } } }
       : { memberships: { some: { companyId: user.companyId, status: "ACTIVE" as const, ...membershipLocationWhere(user.locationIds) } } };
     const showWolt = canManageWolt(user.role);
-    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt, deadlines, haccpToday] = await Promise.all([
+    const showAccounting = canExportAccounting(user.role);
+    const staffManager = canManageEmployees(user.role);
+    const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt, deadlines, haccpToday, pendingLeave] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
       prisma.user.count({ where: employeeWhere }),
       expiringDocumentCount(user),
@@ -68,6 +75,7 @@ export default async function Home() {
       showWolt ? woltHomeSummary(user) : Promise.resolve({ ready: false as const }),
       complianceDashboardAlerts(user).catch(() => []),
       todayHaccpStatus(user).catch(() => []),
+      staffManager ? pendingLeaveCount(user).catch(() => 0) : Promise.resolve(0),
     ]);
     const weekday = new Intl.DateTimeFormat("hr-HR", { weekday: "long", timeZone: "Europe/Zagreb" })
       .format(new Date())
@@ -148,11 +156,11 @@ export default async function Home() {
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">{(receipts ? modules.length : modules.length - 1).toLocaleString("hr-HR")} MODULA</span>
+              <span className="module-count">{modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting)).length.toLocaleString("hr-HR")} MODULA</span>
             </div>
             <div className="modules">
-              {modules.filter(({ title }) => title !== "Računi (izvan e-Računa)" || receipts).map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Računi (izvan e-Računa)" ? "/primke?tab=slinavci" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
+              {modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting)).map(({ icon: Icon, title, description }) => {
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Godišnji i odsustva" ? "/leave" : title === "Paket za knjigovodstvo" ? (showAccounting ? "/accounting-export" : null) : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Računi (izvan e-Računa)" ? "/primke?tab=slinavci" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
@@ -181,6 +189,15 @@ export default async function Home() {
                 );
               })}
             </div>
+            {staffManager ? (
+              <section className="ops-home" aria-label="Zahtjevi za odsustvo">
+                <article className="panel">
+                  <strong>Godišnji i odsustva</strong>
+                  <p>{pendingLeave > 0 ? `${pendingLeave} zahtjeva čeka odobrenje.` : "Nema zahtjeva na čekanju."}</p>
+                  <Link href="/leave">{pendingLeave > 0 ? `Otvori red čekanja (${pendingLeave})` : "Otvori odsustva"}</Link>
+                </article>
+              </section>
+            ) : null}
             <OpsHomeAlerts deadlines={deadlines} haccp={haccpToday} />
             <ExpiryAlerts alerts={expiryAlerts} />
             <div className="notice">

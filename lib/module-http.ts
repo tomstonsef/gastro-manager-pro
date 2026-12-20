@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { isAuthSecretError, isDatabaseUnavailable, isMissingRelation, logDatabaseError, safeErrorLog } from "@/lib/errors";
+import { AccountingError } from "@/lib/accounting-export";
 import { ComplianceError } from "@/lib/compliance";
 import { HaccpError } from "@/lib/haccp";
+import { LeaveError } from "@/lib/leave";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function moduleFailure(scope: string, error: unknown) {
-  if (error instanceof HaccpError || error instanceof ComplianceError) {
+  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError) {
     const status = /nije pronađen|nije pronađena/.test(error.message)
       ? 404
       : /ovlast|opsegu|Povijesne/.test(error.message)

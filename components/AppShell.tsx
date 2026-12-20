@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, MapPin, Package, PackageCheck, Receipt, Settings, ShieldAlert, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Receipt, Settings, ShieldAlert, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canManageCompany, canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageCompany, canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -16,13 +16,14 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "finance" | "wolt" | "haccp" | "compliance";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "finance" | "wolt" | "haccp" | "compliance";
   crumb: string;
   children: ReactNode;
 }) {
   const staff = canManageEmployees(user.role);
   const company = canManageCompany(user.role);
   const wolt = canManageWolt(user.role);
+  const accounting = canExportAccounting(user.role);
   const receipts = canManageSlinavci(user.role);
   return (
     <main className="shell">
@@ -50,6 +51,14 @@ export function AppShell({
         <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours">
           <ClipboardList size={18} /> Radni sati
         </Link>
+        <Link className={active === "leave" ? "nav-item active" : "nav-item"} href="/leave" aria-current={active === "leave" ? "page" : undefined}>
+          <Palmtree size={18} /> Godišnji i odsustva
+        </Link>
+        {accounting ? (
+          <Link className={active === "accounting" ? "nav-item active" : "nav-item"} href="/accounting-export" aria-current={active === "accounting" ? "page" : undefined}>
+            <FileArchive size={18} /> Paket za knjigovodstvo
+          </Link>
+        ) : null}
         <Link className={active === "tasks" ? "nav-item active" : "nav-item"} href="/tasks">
           <ClipboardList size={18} /> Zadaci
         </Link>
@@ -137,6 +146,8 @@ export function AppShell({
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>
           <Link href="/hours">Sati</Link>
+          <Link href="/leave">Odsustva</Link>
+          {accounting ? <Link href="/accounting-export">Knjigovodstvo</Link> : null}
           <Link href="/tasks">Zadaci</Link>
           <Link href="/documents">Dokumenti</Link>
           <Link href="/notices">Obavijesti</Link>

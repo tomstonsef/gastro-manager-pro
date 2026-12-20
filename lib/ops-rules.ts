@@ -13,6 +13,7 @@ export const SHIFT_LABELS = {
   DAY_OFF: "Slobodan dan",
   ANNUAL_LEAVE: "Godišnji odmor",
   SICK: "Bolovanje",
+  UNPAID_LEAVE: "Neplaćeni dopust",
 } as const;
 
 export const DOCUMENT_LABELS = {

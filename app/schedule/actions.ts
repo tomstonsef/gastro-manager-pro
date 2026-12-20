@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { OpsError, createShift, decideSwap, deleteShift, requestSwap } from "@/lib/ops";
 import { combineDateAndTime } from "@/lib/ops-rules";
 
-const kinds = new Set<ShiftKind>(["WORK", "DAY_OFF", "ANNUAL_LEAVE", "SICK"]);
+const kinds = new Set<ShiftKind>(["WORK", "DAY_OFF", "ANNUAL_LEAVE", "SICK", "UNPAID_LEAVE"]);
 
 export async function createShiftAction(form: FormData) {
   const actor = await getCurrentUser();

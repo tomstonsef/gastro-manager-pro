@@ -44,6 +44,21 @@ enum ShiftKind {
   DAY_OFF
   ANNUAL_LEAVE
   SICK
+  UNPAID_LEAVE
+}
+
+enum LeaveType {
+  GO
+  SL
+  BO
+  NP
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
 }
 
 enum SwapStatus {
@@ -147,6 +162,8 @@ model Company {
   haccpChecklistTemplates HaccpChecklistTemplate[]
   haccpChecklistRuns HaccpChecklistRun[]
   complianceRecords ComplianceRecord[]
+  leaveRequests     LeaveRequest[]
+  leaveBalances     LeaveBalance[]
 }
 
 model Location {
@@ -181,6 +198,7 @@ model Location {
   haccpChecklistTemplates HaccpChecklistTemplate[]
   haccpChecklistRuns HaccpChecklistRun[]
   complianceRecords ComplianceRecord[]
+  leaveRequests  LeaveRequest[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -234,6 +252,10 @@ model User {
   haccpDeliveries        HaccpDeliveryLog[] @relation("HaccpDeliveryRecorder")
   haccpChecklistRuns     HaccpChecklistRun[] @relation("HaccpChecklistRecorder")
   complianceRecords      ComplianceRecord[] @relation("ComplianceAuthor")
+  leaveRequests          LeaveRequest[]     @relation("LeaveRequester")
+  decidedLeaveRequests   LeaveRequest[]     @relation("LeaveDecider")
+  cancelledLeaveRequests LeaveRequest[]     @relation("LeaveCanceller")
+  leaveBalances          LeaveBalance[]
 }
 
 model Membership {
@@ -987,4 +1009,68 @@ model ComplianceRecord {
   @@index([companyId, expiresAt])
   @@index([locationId, expiresAt])
   @@index([companyId, category])
+}
+
+model LeaveRequest {
+  id            String      @id @default(cuid())
+  companyId     String
+  locationId    String
+  userId        String
+  type          LeaveType
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  workingDays   Int
+  calendarDays  Int
+  note          String?
+  status        LeaveStatus @default(PENDING)
+  decisionNote  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  cancelledById String?
+  cancelledAt   DateTime?
+  fileName      String?
+  storagePath   String?
+  mimeType      String?
+  sizeBytes     Int?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location      Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  user          User        @relation("LeaveRequester", fields: [userId], references: [id], onDelete: Cascade)
+  decidedBy     User?       @relation("LeaveDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  cancelledBy   User?       @relation("LeaveCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  syncDays      LeaveSyncDay[]
+
+  @@index([companyId, status, startDate])
+  @@index([companyId, userId, startDate])
+  @@index([locationId, startDate])
+  @@index([userId, status])
+}
+
+model LeaveBalance {
+  id               String   @id @default(cuid())
+  companyId        String
+  userId           String
+  year             Int
+  entitlementDays  Int      @default(20)
+  carryoverDays    Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId, year])
+  @@index([companyId, year])
+}
+
+model LeaveSyncDay {
+  id             String       @id @default(cuid())
+  leaveRequestId String
+  shiftId        String?
+  workDate       DateTime     @db.Date
+  createdShift   Boolean      @default(true)
+  leaveRequest   LeaveRequest @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([leaveRequestId, workDate])
+  @@index([shiftId])
 }
