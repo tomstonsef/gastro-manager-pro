@@ -24,19 +24,19 @@ function jsonError(message: string, status: number) {
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await authenticateSlinavacRequest(request, true);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   const { id } = await context.params;
   try {
     if (auth.kind === "webhook") {
       const row = await getSlinavacByIdForWebhook(id);
-      if (!row) return jsonError("Slinavac nije pronađen.", 404);
+      if (!row) return jsonError("Račun nije pronađen.", 404);
       return NextResponse.json({ receipt: serializeSlinavac(row) }, { headers: NO_STORE });
     }
     const receipt = await getSlinavac(auth.user, id);
-    if (!receipt) return jsonError("Slinavac nije pronađen.", 404);
+    if (!receipt) return jsonError("Račun nije pronađen.", 404);
     return NextResponse.json({ receipt }, { headers: NO_STORE });
   } catch (error) {
-    const message = error instanceof SlinavciError ? error.message : "Slinavac nije učitan.";
+    const message = error instanceof SlinavciError ? error.message : "Račun nije učitan.";
     return jsonError(message, error instanceof SlinavciError ? error.status : 400);
   }
 }
@@ -45,7 +45,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!isSameOrigin(request)) return jsonError("Zahtjev nije prihvaćen.", 403);
   const auth = await authenticateSlinavacRequest(request, true);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   const { id } = await context.params;
   const body = await request.json().catch(() => null);
   try {
@@ -54,7 +54,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       auth.kind === "webhook" ? await updateSlinavac(null, id, patch) : await updateSlinavac(auth.user, id, patch);
     return NextResponse.json({ receipt }, { headers: NO_STORE });
   } catch (error) {
-    const message = error instanceof SlinavciError || error instanceof Error ? error.message : "Slinavac nije spremljen.";
+    const message = error instanceof SlinavciError || error instanceof Error ? error.message : "Račun nije spremljen.";
     const status = error instanceof SlinavciError ? error.status : 400;
     return jsonError(message, status);
   }
@@ -64,14 +64,14 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (!isSameOrigin(request)) return jsonError("Zahtjev nije prihvaćen.", 403);
   const auth = await authenticateSlinavacRequest(request);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind !== "session") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind !== "session") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   const { id } = await context.params;
   try {
     const existing = await deleteSlinavac(auth.user, id);
     await deleteDocumentBytes(existing.storageKey);
     return NextResponse.json({ id }, { headers: NO_STORE });
   } catch (error) {
-    const message = error instanceof SlinavciError ? error.message : "Slinavac nije obrisan.";
+    const message = error instanceof SlinavciError ? error.message : "Račun nije obrisan.";
     return jsonError(message, error instanceof SlinavciError ? error.status : 400);
   }
 }

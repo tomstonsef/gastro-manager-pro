@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Settings, ShieldAlert, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Receipt, Settings, ShieldAlert, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canExportAccounting, canManageCompany, canManageEmployees, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageCompany, canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "finance" | "wolt" | "haccp" | "compliance";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "finance" | "wolt" | "haccp" | "compliance";
   crumb: string;
   children: ReactNode;
 }) {
@@ -24,6 +24,7 @@ export function AppShell({
   const company = canManageCompany(user.role);
   const wolt = canManageWolt(user.role);
   const accounting = canExportAccounting(user.role);
+  const receipts = canManageSlinavci(user.role);
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -73,6 +74,11 @@ export function AppShell({
         <Link className={active === "primke" ? "nav-item active" : "nav-item"} href="/primke" aria-current={active === "primke" ? "page" : undefined}>
           <PackageCheck size={18} /> Primke
         </Link>
+        {receipts ? (
+          <Link className={active === "slinavci" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/primke?tab=slinavci" aria-current={active === "slinavci" ? "page" : undefined}>
+            <Receipt size={18} /> Računi (izvan e-Računa)
+          </Link>
+        ) : null}
         <Link className={active === "haccp" ? "nav-item active" : "nav-item"} href="/haccp" aria-current={active === "haccp" ? "page" : undefined}>
           <ClipboardCheck size={18} /> HACCP
         </Link>
@@ -132,6 +138,7 @@ export function AppShell({
           <Link href="/">Pregled</Link>
           <Link href="/inventory">Skladište</Link>
           <Link href="/primke">Primke</Link>
+          {receipts ? <Link href="/primke?tab=slinavci">Računi</Link> : null}
           <Link href="/haccp">HACCP</Link>
           <Link href="/compliance">Rokovi</Link>
           <Link href="/finance">Financije</Link>

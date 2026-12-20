@@ -23,7 +23,7 @@ export function SlinavciUpload({
     const response = await fetch("/api/slinavci", { method: "POST", body: new FormData(form) });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
-      setError(result.error || "Učitavanje slinavca nije uspjelo.");
+      setError(result.error || "Učitavanje računa nije uspjelo.");
       setBusy(false);
       return;
     }
@@ -32,8 +32,8 @@ export function SlinavciUpload({
 
   return (
     <form className="employee-form slinavac-upload" onSubmit={onSubmit}>
-      <h2>Slikaj ili učitaj slinavac</h2>
-      <p className="lead">R-1 računi iz Tommyja, Studenca, Feniksa i ostalih maloprodaja. Nakon učitavanja asistent odmah dobiva sken za unos nacrta u Remaris.</p>
+      <h2>Slikaj ili učitaj račun</h2>
+      <p className="lead">Svi računi koji nisu e-Računi (papirnati, gotovinski, R1 i ostali računi), uključujući račune iz Tommyja, Studenca, Feniksa i ostalih maloprodaja. Nakon učitavanja asistent odmah dobiva sken za unos nacrta u Remaris.</p>
       <label>
         Lokal
         <select name="locationId" defaultValue={defaultLocationId}>
@@ -52,7 +52,7 @@ export function SlinavciUpload({
       </label>
       {enabled ? null : <p className="empty-note">Datoteka se ne može prenijeti dok arhiva nije povezana.</p>}
       {error ? <div className="form-error">{error}</div> : null}
-      <button className="primary" type="submit" disabled={!enabled || busy}>{busy ? "Učitavanje…" : "Učitaj slinavac"}</button>
+      <button className="primary" type="submit" disabled={!enabled || busy}>{busy ? "Učitavanje…" : "Učitaj račun"}</button>
     </form>
   );
 }

@@ -16,11 +16,11 @@ function jsonError(message: string, status: number) {
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await authenticateSlinavacRequest(request, true);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind === "forbidden") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   const { id } = await context.params;
   try {
     const receipt = auth.kind === "webhook" ? await getSlinavacByIdForWebhook(id) : await getSlinavacRecord(auth.user, id);
-    if (!receipt) return jsonError("Slinavac nije pronađen.", 404);
+    if (!receipt) return jsonError("Račun nije pronađen.", 404);
     if (!storageConfigured()) return jsonError(STORAGE_MISSING_MESSAGE, 503);
     let bytes: Buffer;
     try {
@@ -29,7 +29,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       return jsonError("Datoteka nije dohvaćena iz arhive.", 502);
     }
     if (auth.kind === "session") {
-      await writeAudit(auth.user, "SLINAVAC_DOWNLOAD", "RetailReceipt", receipt.id, "Preuzet slinavac.");
+      await writeAudit(auth.user, "SLINAVAC_DOWNLOAD", "RetailReceipt", receipt.id, "Preuzet račun (izvan e-Računa).");
     }
     return new NextResponse(new Uint8Array(bytes), {
       headers: {

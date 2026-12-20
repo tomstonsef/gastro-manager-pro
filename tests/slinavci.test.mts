@@ -180,6 +180,57 @@ test("webhook dispatch is best-effort, records HTTP failures and never leaks the
   assert.match(leaked, /skriveno/);
 });
 
+test("user-facing copy names the module Računi (izvan e-Računa) and keeps internal slinavci routes", () => {
+  const page = readFileSync(new URL("../app/primke/page.tsx", import.meta.url), "utf8");
+  const upload = readFileSync(new URL("../app/primke/SlinavciUpload.tsx", import.meta.url), "utf8");
+  const actions = readFileSync(new URL("../app/primke/SlinavciCardActions.tsx", import.meta.url), "utf8");
+  const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+  const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const apiList = readFileSync(new URL("../app/api/slinavci/route.ts", import.meta.url), "utf8");
+  const apiItem = readFileSync(new URL("../app/api/slinavci/[id]/route.ts", import.meta.url), "utf8");
+  const apiFile = readFileSync(new URL("../app/api/slinavci/[id]/file/route.ts", import.meta.url), "utf8");
+  const lib = readFileSync(new URL("../lib/slinavci.ts", import.meta.url), "utf8");
+
+  assert.match(page, /Računi \(izvan e-Računa\)/);
+  assert.match(page, /Svi računi koji nisu e-Računi \(papirnati, gotovinski, R1 i ostali računi\)/);
+  assert.match(page, /Nema računa za ovaj prikaz/);
+  assert.match(page, /href="\/primke\?tab=slinavci"/);
+  assert.match(upload, /Učitaj račun/);
+  assert.match(upload, /Slikaj ili učitaj račun/);
+  assert.match(actions, /Obrisati ovaj račun i originalni sken/);
+  assert.match(shell, /Računi \(izvan e-Računa\)/);
+  assert.match(shell, />Računi</);
+  assert.match(home, /Računi \(izvan e-Računa\)/);
+  assert.match(apiList, /Nemate ovlast za račune \(izvan e-Računa\)/);
+  assert.match(apiItem, /Račun nije pronađen/);
+  assert.match(apiFile, /Preuzet račun \(izvan e-Računa\)/);
+  assert.match(lib, /Račun je zaprimljen/);
+  assert.match(lib, /canManageSlinavci/);
+
+  const oldCopy = [
+    ">Slinavci<",
+    "Učitaj slinavac",
+    "Slikaj ili učitaj slinavac",
+    "Nema slinavaca",
+    "Nemate ovlast za slinavce",
+    "Slinavac nije",
+    "Slinavci nisu",
+    "Obrisati ovaj slinavac",
+    "Modul slinavaca",
+    "Primke i slinavci",
+    "Preuzet slinavac",
+    "Slinavac je",
+    "Odaberite barem jedan slinavac",
+    "Učitavanje slinavca",
+    "brisanje slinavca",
+  ];
+  for (const source of [page, upload, actions, shell, home, apiList, apiItem, apiFile, lib]) {
+    for (const phrase of oldCopy) {
+      assert.equal(source.includes(phrase), false, phrase);
+    }
+  }
+});
+
 test("manual RetailReceipt SQL matches the migration checksum and stays additive", () => {
   const migration = readFileSync(new URL("../prisma/migrations/20261219180000_retail_receipts/migration.sql", import.meta.url));
   const manual = readFileSync(new URL("../prisma/manual/20261219180000_retail_receipts.sql", import.meta.url), "utf8");

@@ -11,6 +11,7 @@ import {
   Palmtree,
   Package,
   PackageCheck,
+  Receipt,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -21,7 +22,7 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { pendingLeaveCount } from "@/lib/leave";
-import { canExportAccounting, canManageEmployees, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageEmployees, canManageSlinavci, canManageWolt } from "@/lib/permissions";
 import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { OpsHomeAlerts } from "@/components/OpsHomeAlerts";
 import { complianceDashboardAlerts } from "@/lib/compliance";
@@ -42,6 +43,7 @@ const modules = [
   { icon: ClipboardList, title: "Dokumentacija", description: "Ugovori, potvrde i atesti" },
   { icon: Package, title: "Skladište", description: "Zalihe, inventure i normativi" },
   { icon: PackageCheck, title: "Primke", description: "Zaprimanje robe uz odobrenje prije skladišta" },
+  { icon: Receipt, title: "Računi (izvan e-Računa)", description: "Svi računi koji nisu e-Računi (papirnati, gotovinski, R1 i ostali računi)" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
   { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
   { icon: ClipboardCheck, title: "HACCP", description: "Temperature, prijem robe i check-liste smjene" },
@@ -80,6 +82,7 @@ export default async function Home() {
       .toLocaleUpperCase("hr-HR");
 
     const staff = canManageEmployees(user.role);
+    const receipts = canManageSlinavci(user.role);
     return (
       <AppShell user={user} active="home" crumb="Pregled">
             <div className="welcome">
@@ -153,11 +156,11 @@ export default async function Home() {
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">12 MODULA</span>
+              <span className="module-count">{modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting)).length.toLocaleString("hr-HR")} MODULA</span>
             </div>
             <div className="modules">
-              {modules.map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Godišnji i odsustva" ? "/leave" : title === "Paket za knjigovodstvo" ? (showAccounting ? "/accounting-export" : null) : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
+              {modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting)).map(({ icon: Icon, title, description }) => {
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Godišnji i odsustva" ? "/leave" : title === "Paket za knjigovodstvo" ? (showAccounting ? "/accounting-export" : null) : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Računi (izvan e-Računa)" ? "/primke?tab=slinavci" : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
