@@ -65,13 +65,13 @@ async function notifyUpload(receipt: {
 export async function GET(request: Request) {
   const auth = await authenticateSlinavacRequest(request);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind !== "session") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind !== "session") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   const status = new URL(request.url).searchParams.get("status") ?? undefined;
   try {
     const receipts = await listSlinavci(auth.user, status || undefined);
     return NextResponse.json({ receipts }, { headers: NO_STORE });
   } catch (error) {
-    const message = error instanceof SlinavciError ? error.message : "Slinavci nisu učitani.";
+    const message = error instanceof SlinavciError ? error.message : "Računi nisu učitani.";
     const code = error instanceof SlinavciError ? error.status : 400;
     return jsonError(message, code);
   }
@@ -81,12 +81,12 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return jsonError("Zahtjev nije prihvaćen.", 403);
   const auth = await authenticateSlinavacRequest(request);
   if (auth.kind === "unauthenticated") return jsonError("Prijava je obavezna.", 401);
-  if (auth.kind !== "session") return jsonError("Nemate ovlast za slinavce.", 403);
+  if (auth.kind !== "session") return jsonError("Nemate ovlast za račune (izvan e-Računa).", 403);
   if (!storageConfigured()) return jsonError(STORAGE_MISSING_MESSAGE, 503);
 
   const form = await request.formData();
   const files = filesFromForm(form);
-  if (files.length === 0) return jsonError("Odaberite barem jedan slinavac.", 400);
+  if (files.length === 0) return jsonError("Odaberite barem jedan račun.", 400);
   if (files.length > 12) return jsonError("Odjednom možete učitati najviše 12 datoteka.", 400);
 
   let location;
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
       created.push(receipt);
     } catch (error) {
       await deleteDocumentBytes(storageKey);
-      const message = error instanceof SlinavciError ? error.message : "Slinavac nije spremljen.";
+      const message = error instanceof SlinavciError ? error.message : "Račun nije spremljen.";
       return jsonError(message, error instanceof SlinavciError ? error.status : 400);
     }
   }

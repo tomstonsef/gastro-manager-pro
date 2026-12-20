@@ -38,7 +38,7 @@ export function SlinavciCardActions({
   }
 
   async function remove() {
-    if (!window.confirm("Obrisati ovaj slinavac i originalni sken?")) return;
+    if (!window.confirm("Obrisati ovaj račun i originalni sken?")) return;
     setBusy(true);
     setError("");
     const response = await fetch(`/api/slinavci/${id}`, { method: "DELETE" });
