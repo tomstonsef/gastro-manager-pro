@@ -63,7 +63,7 @@ export type SerializedSlinavac = {
 };
 
 function assertManager(actor: SlinavacActor) {
-  if (!canManageSlinavci(actor.role)) throw new SlinavciError("Nemate ovlast za slinavce.", 403);
+  if (!canManageSlinavci(actor.role)) throw new SlinavciError("Nemate ovlast za račune (izvan e-Računa).", 403);
 }
 
 function locationScope(actor: SlinavacActor): Prisma.RetailReceiptWhereInput {
@@ -200,7 +200,7 @@ export async function createSlinavac(
     },
     include: receiptInclude,
   });
-  await writeAudit(actor, "SLINAVAC_CREATE", "RetailReceipt", row.id, "Slinavac je zaprimljen.");
+  await writeAudit(actor, "SLINAVAC_CREATE", "RetailReceipt", row.id, "Račun je zaprimljen.");
   return serializeSlinavac(row);
 }
 
@@ -228,7 +228,7 @@ export async function updateSlinavac(actor: SlinavacActor | null, id: string, pa
     : await prisma.retailReceipt.findFirst({
         where: { id, ...(companyId ? { companyId } : {}) },
       });
-  if (!existing) throw new SlinavciError("Slinavac nije pronađen.", 404);
+  if (!existing) throw new SlinavciError("Račun nije pronađen.", 404);
   if (actor) assertManager(actor);
 
   const nextStatus = (patch.status ?? existing.status) as RetailReceiptStatus;
@@ -258,18 +258,18 @@ export async function updateSlinavac(actor: SlinavacActor | null, id: string, pa
     include: receiptInclude,
   });
   if (actor) {
-    await writeAudit(actor, "SLINAVAC_UPDATE", "RetailReceipt", row.id, "Slinavac je ažuriran.");
+    await writeAudit(actor, "SLINAVAC_UPDATE", "RetailReceipt", row.id, "Račun je ažuriran.");
   }
   return serializeSlinavac(row);
 }
 
 export async function deleteSlinavac(actor: SlinavacActor, id: string) {
-  if (!canDeleteSlinavac(actor.role)) throw new SlinavciError("Nemate ovlast za brisanje slinavca.", 403);
+  if (!canDeleteSlinavac(actor.role)) throw new SlinavciError("Nemate ovlast za brisanje računa.", 403);
   const existing = await prisma.retailReceipt.findFirst({
     where: { id, companyId: actor.companyId, ...locationScope(actor) },
   });
-  if (!existing) throw new SlinavciError("Slinavac nije pronađen.", 404);
+  if (!existing) throw new SlinavciError("Račun nije pronađen.", 404);
   await prisma.retailReceipt.delete({ where: { id: existing.id } });
-  await writeAudit(actor, "SLINAVAC_DELETE", "RetailReceipt", existing.id, "Slinavac je obrisan.");
+  await writeAudit(actor, "SLINAVAC_DELETE", "RetailReceipt", existing.id, "Račun je obrisan.");
   return existing;
 }

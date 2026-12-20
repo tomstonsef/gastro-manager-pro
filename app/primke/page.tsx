@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SlinavciCardActions } from "@/app/primke/SlinavciCardActions";
@@ -26,6 +27,17 @@ import {
 import { STORAGE_MISSING_MESSAGE, storageConfigured } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
+
+const RECEIPTS_MODULE_NAME = "Računi (izvan e-Računa)";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}): Promise<Metadata> {
+  const query = await searchParams;
+  return { title: query.tab === "slinavci" ? `${RECEIPTS_MODULE_NAME} · ZAP Manager` : "Primke · ZAP Manager" };
+}
 
 function statusClass(status: ReceiptStatus) {
   if (status === "APPROVED" || status === "BOOKED") return "tag ready";
@@ -75,25 +87,28 @@ export default async function PrimkePage({
     }
     const defaultLocation = pickDefaultSlinavacLocation(locations);
     return (
-      <AppShell user={user} active="primke" crumb={tab === "slinavci" ? "Slinavci" : "Primke"}>
+      <AppShell user={user} active={tab === "slinavci" ? "slinavci" : "primke"} crumb={tab === "slinavci" ? RECEIPTS_MODULE_NAME : "Primke"}>
         {canSeeSlinavci ? (
-          <nav className="subnav primke-tabs" aria-label="Primke i slinavci">
+          <nav className="subnav primke-tabs" aria-label="Primke i računi izvan e-Računa">
             <Link className={tab === "primke" ? "active" : undefined} href="/primke">Primke</Link>
-            <Link className={tab === "slinavci" ? "active" : undefined} href="/primke?tab=slinavci">Slinavci</Link>
+            <Link className={tab === "slinavci" ? "active" : undefined} href="/primke?tab=slinavci">
+              <span className="nav-label-full">{RECEIPTS_MODULE_NAME}</span>
+              <span className="nav-label-short">Računi</span>
+            </Link>
           </nav>
         ) : null}
         {tab === "slinavci" ? (
           <>
             <div className="primke-heading">
               <div>
-                <div className="eyebrow">MALOPRODAJA · R-1 RAČUNI</div>
-                <h1 className="page-title">Slinavci</h1>
-                <p className="lead">Digitalni ulaz maloprodajnih R-1 računa. Nakon učitavanja sken ide asistentu za nacrt u Remarisu.</p>
+                <div className="eyebrow">RAČUNI · IZVAN E-RAČUNA</div>
+                <h1 className="page-title">{RECEIPTS_MODULE_NAME}</h1>
+                <p className="lead">Svi računi koji nisu e-Računi (papirnati, gotovinski, R1 i ostali računi). Nakon učitavanja sken ide asistentu za nacrt u Remarisu.</p>
               </div>
             </div>
             {query.error ? <div className="form-error">{query.error}</div> : null}
             {slinavciMissing ? (
-              <div className="form-error">Modul slinavaca čeka bazu. Primijenite migraciju 20261219180000_retail_receipts ili ručni SQL prisma/manual/20261219180000_retail_receipts.sql.</div>
+              <div className="form-error">Modul {RECEIPTS_MODULE_NAME} čeka bazu. Primijenite migraciju 20261219180000_retail_receipts ili ručni SQL prisma/manual/20261219180000_retail_receipts.sql.</div>
             ) : (
               <>
                 {storageConfigured() ? null : <div className="form-error">{STORAGE_MISSING_MESSAGE}</div>}
@@ -107,7 +122,7 @@ export default async function PrimkePage({
                   </select>
                   <button className="primary" type="submit">Filtriraj</button>
                 </form>
-                {slinavci.length === 0 ? <p className="empty-note">Nema slinavaca za ovaj prikaz.</p> : (
+                {slinavci.length === 0 ? <p className="empty-note">Nema računa za ovaj prikaz.</p> : (
                   <div className="slinavac-list">
                     {slinavci.map((receipt) => {
                       const groups = groupSlinavacItems(receipt.items);
