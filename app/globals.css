@@ -271,3 +271,5 @@ body{min-height:100vh;min-height:100dvh}
 .haccp-print .print-hint{color:#666;font-size:12px}
 @media print{.haccp-print{margin:0;padding:0}.print-hint{display:none}}
 @media(max-width:720px){.haccp-device,.ops-home-grid{grid-template-columns:1fr}.haccp-device input{font-size:16px}}
+.employee-form label.check{display:flex;align-items:center;gap:8px}
+.employee-form input[type="checkbox"]{width:18px;height:18px;margin:0;padding:0;flex:0 0 auto;accent-color:#027851}
