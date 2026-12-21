@@ -4,11 +4,12 @@ import { AccountingError } from "@/lib/accounting-export";
 import { ComplianceError } from "@/lib/compliance";
 import { HaccpError } from "@/lib/haccp";
 import { LeaveError } from "@/lib/leave";
+import { SupplierSpendingError } from "@/lib/supplier-spending";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function moduleFailure(scope: string, error: unknown) {
-  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError) {
+  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError || error instanceof SupplierSpendingError) {
     const status = /nije pronađen|nije pronađena/.test(error.message)
       ? 404
       : /ovlast|opsegu|Povijesne/.test(error.message)
