@@ -7,9 +7,9 @@ import {
   deleteTempAction,
   saveChecklistRunAction,
   saveChecklistTemplateAction,
-  saveDeliveryAction,
   saveEquipmentAction,
 } from "@/app/haccp/actions";
+import { HaccpDeliveryForm } from "@/app/haccp/HaccpDeliveryForm";
 import { HaccpTempForm } from "@/app/haccp/HaccpTempForm";
 import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
@@ -19,6 +19,7 @@ import {
   haccpLocations,
   listChecklistTemplates,
   listDeliveries,
+  listDeliverySuppliers,
   listEquipment,
   listTempLogs,
   loadChecklistRun,
@@ -72,12 +73,13 @@ export default async function HaccpPage({
     const from = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from) ? query.from : month.from;
     const to = query.to && /^\d{4}-\d{2}-\d{2}$/.test(query.to) ? query.to : month.to;
     const locked = !manager && dateIso !== today;
-    const [equipment, temps, deliveries, templates, checklist] = await Promise.all([
+    const [equipment, temps, deliveries, templates, checklist, deliverySuppliers] = await Promise.all([
       listEquipment(user, locationId),
       listTempLogs(user, { locationId, from: dateIso, to: dateIso, slot }),
       listDeliveries(user, { locationId, from, to }),
       listChecklistTemplates(user, locationId),
       loadChecklistRun(user, locationId, kind, dateIso),
+      tab === "prijem" ? listDeliverySuppliers(user) : Promise.resolve([] as string[]),
     ]);
     const active = equipment.filter((row) => row.isActive);
     const href = (next: Record<string, string>) => {
@@ -154,25 +156,7 @@ export default async function HaccpPage({
 
         {tab === "prijem" ? (
           <section>
-            <form className="employee-form" action={saveDeliveryAction}>
-              <input type="hidden" name="locationId" value={locationId} />
-              <label>Dobavljač<input name="supplierName" required minLength={2} /></label>
-              <label>Kategorija namirnice<input name="foodCategory" required minLength={2} placeholder="npr. meso, mliječno, riba" /></label>
-              <label>Temperatura prijema °C<input name="receivedTempC" inputMode="decimal" /></label>
-              <label className="check"><input type="checkbox" name="packagingOk" value="1" defaultChecked /> Ambalaža ispravna</label>
-              <label className="check"><input type="checkbox" name="vehicleHygieneOk" value="1" defaultChecked /> Higijena vozila u redu</label>
-              <label className="check"><input type="checkbox" name="expiryChecked" value="1" defaultChecked /> Rok trajanja provjeren</label>
-              <label>Odluka
-                <select name="decision" defaultValue="ACCEPTED">
-                  <option value="ACCEPTED">Prihvaćeno</option>
-                  <option value="REJECTED">Odbijeno</option>
-                </select>
-              </label>
-              <label>Korektivna mjera <span className="optional">obavezna ako je isporuka odbijena ili nesukladna</span>
-                <textarea name="correctiveAction" />
-              </label>
-              <button className="primary" type="submit">Spremi prijem</button>
-            </form>
+            <HaccpDeliveryForm locationId={locationId} suppliers={deliverySuppliers} />
             <div className="table-wrap" style={{ marginTop: 18 }}>
               <table className="data-table">
                 <thead><tr><th>Dobavljač</th><th>Namirnica</th><th>Odluka</th><th>Upisao</th><th></th></tr></thead>
