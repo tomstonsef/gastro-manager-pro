@@ -164,6 +164,7 @@ model Company {
   complianceRecords ComplianceRecord[]
   leaveRequests     LeaveRequest[]
   leaveBalances     LeaveBalance[]
+  remarisSupplierSpends RemarisSupplierSpend[]
 }
 
 model Location {
@@ -256,6 +257,7 @@ model User {
   decidedLeaveRequests   LeaveRequest[]     @relation("LeaveDecider")
   cancelledLeaveRequests LeaveRequest[]     @relation("LeaveCanceller")
   leaveBalances          LeaveBalance[]
+  createdRemarisSpends   RemarisSupplierSpend[] @relation("RemarisSpendAuthor")
 }
 
 model Membership {
@@ -570,6 +572,7 @@ model Supplier {
   documents      Document[]
   financeEntries FinanceEntry[]
   goodsReceipts  GoodsReceipt[]
+  remarisSpends  RemarisSupplierSpend[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -1073,4 +1076,34 @@ model LeaveSyncDay {
 
   @@unique([leaveRequestId, workDate])
   @@index([shiftId])
+}
+
+model RemarisSupplierSpend {
+  id             String    @id @default(cuid())
+  companyId      String
+  supplierId     String?
+  supplierName   String
+  year           Int
+  month          Int
+  entryDate      DateTime
+  documentNumber String
+  documentType   String    @default("PRIMKA")
+  warehouseGroup String?
+  netAmount      Decimal   @db.Decimal(12, 2)
+  vatAmount      Decimal   @db.Decimal(12, 2)
+  grossAmount    Decimal   @db.Decimal(12, 2)
+  notes          String?
+  source         String    @default("REMARIS_AUTO")
+  sourceRef      String?
+  importedAt     DateTime  @default(now())
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdBy      User?     @relation("RemarisSpendAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, year, month, sourceRef])
+  @@index([companyId, year, month])
+  @@index([companyId, supplierName])
 }
