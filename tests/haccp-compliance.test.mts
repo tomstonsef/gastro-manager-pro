@@ -3,12 +3,15 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   HACCP_CORRECTIVE_REQUIRED,
+  HACCP_CUSTOM_SUPPLIER,
   deliveryNeedsCorrective,
   employeeMayMutateHaccpDate,
   isOutOfRange,
+  mergeHaccpDeliverySuppliers,
   parseTempC,
   requireCorrectiveAction,
   requireDeliveryCorrective,
+  resolveHaccpDeliverySupplierName,
 } from "../lib/haccp-rules.ts";
 import {
   addMonthsIso,
@@ -46,6 +49,41 @@ test("rejected or incomplete deliveries require a corrective action", () => {
   assert.equal(deliveryNeedsCorrective({ decision: "ACCEPTED", packagingOk: true, vehicleHygieneOk: true, expiryChecked: true }), false);
   assert.equal(requireDeliveryCorrective(true, ""), "Za odbijenu ili nesukladnu isporuku upišite korektivnu mjeru.");
   assert.equal(requireDeliveryCorrective(true, "Vraćeno dobavljaču"), null);
+});
+
+test("delivery suppliers merge catalog names with receipt and HACCP history", () => {
+  assert.deepEqual(
+    mergeHaccpDeliverySuppliers(
+      ["  Metro  ", "Podravka", "metro", "A"],
+      ["metro", "Konzum", "  ", "Vindija", "podravka", null, "K"],
+    ),
+    ["Konzum", "Metro", "Podravka", "Vindija"],
+  );
+  assert.deepEqual(mergeHaccpDeliverySuppliers([], ["Žito", "Čokolada", "Špeceraj"]), ["Čokolada", "Špeceraj", "Žito"]);
+  assert.equal(resolveHaccpDeliverySupplierName("Metro", "Drugi", ["Metro", "Konzum"]), "Metro");
+  assert.equal(resolveHaccpDeliverySupplierName(HACCP_CUSTOM_SUPPLIER, "  Nova pekara  ", ["Metro"]), "Nova pekara");
+  assert.equal(resolveHaccpDeliverySupplierName("", "Ručni unos", ["Metro"]), "Ručni unos");
+});
+
+test("Prijem robe form lists company suppliers and still allows a custom name", () => {
+  const page = readFileSync(new URL("../app/haccp/page.tsx", import.meta.url), "utf8");
+  const form = readFileSync(new URL("../app/haccp/HaccpDeliveryForm.tsx", import.meta.url), "utf8");
+  const helper = readFileSync(new URL("../lib/haccp.ts", import.meta.url), "utf8");
+  const action = readFileSync(new URL("../app/haccp/actions.ts", import.meta.url), "utf8");
+  assert.match(page, /listDeliverySuppliers/);
+  assert.match(page, /HaccpDeliveryForm/);
+  assert.match(form, /Odaberite dobavljača/);
+  assert.match(form, /Drugi dobavljač \(ručni unos\)/);
+  assert.match(form, /name="supplierName"/);
+  assert.match(form, /<select/);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.employee-form input\[type="checkbox"\]/);
+  assert.match(helper, /export async function listDeliverySuppliers/);
+  assert.match(helper, /prisma\.supplier\.findMany/);
+  assert.match(helper, /prisma\.goodsReceipt\.groupBy/);
+  assert.match(helper, /prisma\.haccpDeliveryLog\.groupBy/);
+  assert.match(helper, /companyId: actor\.companyId/);
+  assert.match(action, /supplierName: String\(form\.get\("supplierName"\)/);
 });
 
 test("staff cannot rewrite historical HACCP dates", () => {

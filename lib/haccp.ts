@@ -12,6 +12,7 @@ import {
   isHaccpDecision,
   isHaccpSlot,
   isOutOfRange,
+  mergeHaccpDeliverySuppliers,
   parseTempC,
   requireCorrectiveAction,
   requireDeliveryCorrective,
@@ -273,6 +274,32 @@ export async function deleteTempLog(actor: CurrentUser, id: string) {
   locationGuard(actor, existing.locationId);
   await prisma.haccpTempLog.delete({ where: { id: existing.id } });
   await writeAudit(actor, "HACCP_TEMP_DELETE", "HaccpTempLog", existing.id, `Obrisan unos temperature za ${existing.equipment.name}.`);
+}
+
+export async function listDeliverySuppliers(actor: CurrentUser): Promise<string[]> {
+  assertLogger(actor);
+  const [suppliers, receipts, deliveries] = await Promise.all([
+    prisma.supplier.findMany({
+      where: { companyId: actor.companyId },
+      select: { name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.goodsReceipt.groupBy({
+      by: ["supplierName"],
+      where: { companyId: actor.companyId, supplierName: { not: null } },
+    }),
+    prisma.haccpDeliveryLog.groupBy({
+      by: ["supplierName"],
+      where: { companyId: actor.companyId },
+    }),
+  ]);
+  return mergeHaccpDeliverySuppliers(
+    suppliers.map((row) => row.name),
+    [
+      ...receipts.map((row) => row.supplierName),
+      ...deliveries.map((row) => row.supplierName),
+    ],
+  );
 }
 
 export async function listDeliveries(actor: CurrentUser, input: { locationId?: string; from: string; to: string }) {

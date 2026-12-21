@@ -177,3 +177,30 @@ export function currentMonthRange(todayIso: string): { from: string; to: string 
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return { from: `${match[1]}-${match[2]}-01`, to: `${match[1]}-${match[2]}-${String(last).padStart(2, "0")}` };
 }
+
+export const HACCP_CUSTOM_SUPPLIER = "__custom__";
+
+function supplierKey(name: string): string {
+  return name.trim().toLocaleLowerCase("hr-HR");
+}
+
+export function mergeHaccpDeliverySuppliers(
+  catalogNames: Array<string | null | undefined>,
+  extraNames: Array<string | null | undefined>,
+): string[] {
+  const byKey = new Map<string, string>();
+  const consider = (raw: string | null | undefined) => {
+    const name = raw?.trim() ?? "";
+    if (name.length < 2) return;
+    const key = supplierKey(name);
+    if (!byKey.has(key)) byKey.set(key, name);
+  };
+  for (const name of catalogNames) consider(name);
+  for (const name of extraNames) consider(name);
+  return [...byKey.values()].sort((left, right) => left.localeCompare(right, "hr-HR"));
+}
+
+export function resolveHaccpDeliverySupplierName(choice: string, customName: string, knownNames: string[]): string {
+  if (choice === HACCP_CUSTOM_SUPPLIER || !knownNames.includes(choice)) return customName.trim();
+  return choice.trim();
+}
