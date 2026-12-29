@@ -5,7 +5,8 @@ const links = [
   ["/inventory/suppliers", "Dobavljači"],
   ["/inventory/movements", "Promet"],
   ["/inventory/stocktakes", "Inventure"],
-] as const;
+  ["/inventura", "Inventura na mobitelu"],
+] as const
 
 export function InventoryNav({ current }: { current: string }) {
   return (

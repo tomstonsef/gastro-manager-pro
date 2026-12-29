@@ -134,7 +134,7 @@ export function WeeklyResultBoard({ bundle, tab }: { bundle: WeeklyResultBundle;
       <div className="wolt-heading">
         <div>
           <h1 className="page-title">Tjedni rezultat — {basisTitle(bundle.basis)}</h1>
-          <p className="lead">Dobit i gubitak po ISO tjednima (ponedjeljak–nedjelja, Europe/Zagreb). Zadani prikaz je neto, bez PDV-a. Prekidač Bruto prikazuje iznose s PDV-om.</p>
+          <p className="lead">Dobit i gubitak po ISO tjednima (ponedjeljak–nedjelja, Europe/Zagreb). Zadani prikaz je neto, bez PDV-a. Prekidač Bruto prikazuje iznose s PDV-om. <Link href="/weekly-alerts">Tjedna upozorenja</Link></p>
         </div>
         <div className="wolt-heading-actions">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

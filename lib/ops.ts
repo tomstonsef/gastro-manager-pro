@@ -229,15 +229,17 @@ export async function clockIn(actor: CurrentUser, locationId: string) {
   if (!actor.managesAllLocations && !actor.locationIds.includes(location.id)) {
     throw new OpsError("Niste dodijeljeni toj lokaciji.");
   }
-  await prisma.timeEntry.create({
+  const created = await prisma.timeEntry.create({
     data: { companyId: actor.companyId, locationId: location.id, userId: actor.id, kind: "CLOCK", startedAt: new Date() },
   });
+  await writeAudit(actor, "CLOCK_IN", "TimeEntry", created.id, "Evidentiran dolazak. Pomoćna evidencija bez biometrije i bez praćenja lokacije uređaja.");
 }
 
 export async function clockOut(actor: CurrentUser) {
   const existing = await openClock(actor);
   if (!existing) throw new OpsError("Nema otvorenog dolaska.");
   await prisma.timeEntry.update({ where: { id: existing.id }, data: { endedAt: new Date() } });
+  await writeAudit(actor, "CLOCK_OUT", "TimeEntry", existing.id, "Evidentiran odlazak. Pomoćna evidencija bez biometrije i bez praćenja lokacije uređaja.");
 }
 
 export async function addTimeEntry(actor: CurrentUser, input: { userId: string; locationId: string; kind: TimeEntryKind; startedAt: Date; endedAt: Date; note: string }) {

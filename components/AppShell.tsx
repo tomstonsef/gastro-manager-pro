@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Percent, Receipt, Settings, ShieldAlert, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Users, Wallet } from "lucide-react";
+import { Bike, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Percent, Receipt, Settings, ShieldAlert, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Users, Wallet, Wheat } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices" | "forecast" | "roster" | "orders" | "waste" | "woltprofit";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices" | "forecast" | "roster" | "orders" | "waste" | "woltprofit" | "menu" | "allergens" | "eracun";
   crumb: string;
   children: ReactNode;
 }) {
@@ -55,6 +55,9 @@ export function AppShell({
         </Link>
         <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours">
           <ClipboardList size={18} /> Radni sati
+        </Link>
+        <Link className="nav-item" href="/clock">
+          <ClipboardCheck size={18} /> Prijava smjene
         </Link>
         <Link className={active === "leave" ? "nav-item active" : "nav-item"} href="/leave" aria-current={active === "leave" ? "page" : undefined}>
           <Palmtree size={18} /> Godišnji i odsustva
@@ -103,6 +106,12 @@ export function AppShell({
             <Link className={active === "prices" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/supplier-prices" aria-current={active === "prices" ? "page" : undefined}>
               <Tags size={18} /> Cijene dobavljača
             </Link>
+            <Link className={active === "menu" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/menu-engineering" aria-current={active === "menu" ? "page" : undefined}>
+              <Percent size={18} /> Menu engineering
+            </Link>
+            <Link className={active === "allergens" ? "nav-item active" : "nav-item"} href="/allergens" aria-current={active === "allergens" ? "page" : undefined}>
+              <Wheat size={18} /> Alergeni
+            </Link>
           </>
         ) : null}
         {ops ? (
@@ -121,6 +130,11 @@ export function AppShell({
         {waste ? (
           <Link className={active === "waste" ? "nav-item active" : "nav-item"} href="/waste" aria-current={active === "waste" ? "page" : undefined}>
             <Trash2 size={18} /> Otpad
+          </Link>
+        ) : null}
+        {spending ? (
+          <Link className={active === "eracun" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/eracun" aria-current={active === "eracun" ? "page" : undefined}>
+            <Receipt size={18} /> eRačun
           </Link>
         ) : null}
         {wolt ? (
@@ -198,10 +212,16 @@ export function AppShell({
           {food ? <Link href="/item-sales">Artikli</Link> : null}
           {food ? <Link href="/food-cost">Food cost</Link> : null}
           {food ? <Link href="/supplier-prices">Cijene</Link> : null}
+          {food ? <Link href="/menu-engineering">Menu</Link> : null}
+          {food ? <Link href="/allergens">Alergeni</Link> : null}
           {ops ? <Link href="/forecast">Prognoza</Link> : null}
           {ops ? <Link href="/roster-plan">Plan rada</Link> : null}
           {ops ? <Link href="/orders">Narudžbe</Link> : null}
           {waste ? <Link href="/waste">Otpad</Link> : null}
+          {spending ? <Link href="/eracun">eRačun</Link> : null}
+          <Link href="/inventura">Inventura</Link>
+          <Link href="/clock">Smjena</Link>
+          {weekly ? <Link href="/weekly-alerts">Upozorenja</Link> : null}
           {wolt ? <Link href="/wolt/profit">Wolt zarada</Link> : null}
           <Link href="/haccp">HACCP</Link>
           <Link href="/compliance">Rokovi</Link>
