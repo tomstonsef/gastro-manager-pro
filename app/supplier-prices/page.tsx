@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function SupplierPricesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ article?: string; supplier?: string }>;
+  searchParams: Promise<{ article?: string; supplier?: string; generic?: string }>;
 }) {
   const query = await searchParams;
   try {
@@ -23,7 +23,8 @@ export default async function SupplierPricesPage({
     }
     const article = query.article?.trim() ?? "";
     const supplier = query.supplier?.trim() ?? "";
-    const board = await loadSupplierPricesBoard(user, { article, supplier });
+    const showGeneric = query.generic === "1";
+    const board = await loadSupplierPricesBoard(user, { article, supplier, showGeneric });
     return (
       <AppShell user={user} active="prices" crumb="Cijene dobavljača">
         <SupplierPricesBoard board={board} article={article} supplier={supplier} />
@@ -31,7 +32,7 @@ export default async function SupplierPricesPage({
     );
   } catch (error) {
     if (isMissingRelation(error)) {
-      return <StatusCard eyebrow="MIGRACIJA" title="Cijene dobavljača čekaju bazu." body="Primijenite ručni SQL prisma/manual/20261229180000_phase1_food_cost.sql u Supabase SQL editoru." href="/" action="Natrag" />;
+      return <StatusCard eyebrow="MIGRACIJA" title="Cijene dobavljača čekaju bazu." body="Primijenite ručni SQL prisma/manual/20261229190000_generic_article_alerts.sql u Supabase SQL editoru." href="/" action="Natrag" />;
     }
     if (isDatabaseUnavailable(error)) {
       logDatabaseError("supplier-prices", error);

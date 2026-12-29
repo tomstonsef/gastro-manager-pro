@@ -12,6 +12,9 @@ import {
   rowsToItemSaleLines,
   rowsToPurchaseLines,
   vatRateFromGrossNet,
+  buildSupplierPriceAlert,
+  detectGenericArticle,
+  looksGenericArticleName,
 } from "../lib/food-cost-rules.ts";
 import { readXlsxBestSheet } from "../lib/spreadsheet-read.ts";
 
@@ -128,6 +131,32 @@ test("recipe portion cost uses net ingredient prices, waste and VAT conversion",
   assert.equal(cost.overTarget, false);
 });
 
+test("generic category names and high price dispersion are detected", () => {
+  assert.equal(looksGenericArticleName("povrće kg"), true);
+  assert.equal(looksGenericArticleName("začini kg"), true);
+  assert.equal(looksGenericArticleName("Heineken 0.33l kom"), false);
+  assert.equal(detectGenericArticle({ name: "Jamnica 0.50l kom", prices: [0.5, 0.51, 0.49, 0.5, 0.52] }), false);
+  assert.equal(detectGenericArticle({ name: "Poseban artikl", prices: [1, 2, 8, 20, 40, 3] }), true);
+  assert.equal(detectGenericArticle({ name: "povrće kg", prices: [2, 2.1], genericLocked: true, genericArticle: false }), false);
+});
+
+test("price alerts use 90-day median, ignore outliers, and rank by euro impact", () => {
+  const alert = buildSupplierPriceAlert([
+    { date: "2026-09-01", price: 10, quantity: 2 },
+    { date: "2026-09-10", price: 10.2, quantity: 2 },
+    { date: "2026-09-20", price: 9.8, quantity: 2 },
+    { date: "2026-10-01", price: 10.1, quantity: 2 },
+    { date: "2026-10-15", price: 80, quantity: 1 },
+    { date: "2026-11-01", price: 10, quantity: 2 },
+    { date: "2026-12-01", price: 12, quantity: 5 },
+  ], 5);
+  assert.ok(alert);
+  assert.equal(alert?.previous, 10.05);
+  assert.equal(alert?.current, 12);
+  assert.ok((alert?.changePct ?? 0) > 5);
+  assert.ok((alert?.impactEur ?? 0) > 0);
+});
+
 test("manual SQL and nav labels exist for phase 1 food cost", () => {
   const migration = readFileSync(new URL("../prisma/migrations/20261229180000_phase1_food_cost/migration.sql", import.meta.url));
   const sql = readFileSync(new URL("../prisma/manual/20261229180000_phase1_food_cost.sql", import.meta.url), "utf8");
@@ -142,6 +171,12 @@ test("manual SQL and nav labels exist for phase 1 food cost", () => {
   assert.match(shell, /Recepture/);
   assert.match(shell, /\/food-cost/);
   assert.match(shell, /Cijene dobavljača/);
+  const genericMigration = readFileSync(new URL("../prisma/migrations/20261229190000_generic_article_alerts/migration.sql", import.meta.url));
+  const genericSql = readFileSync(new URL("../prisma/manual/20261229190000_generic_article_alerts.sql", import.meta.url), "utf8");
+  const genericChecksum = createHash("sha256").update(genericMigration).digest("hex");
+  assert.match(genericSql, /genericArticle/);
+  assert.match(genericSql, /genericLocked/);
+  assert.match(genericSql, new RegExp(genericChecksum));
 });
 
 test("sample Remaris workbooks expose the data sheets when present", () => {

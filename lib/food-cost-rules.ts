@@ -13,6 +13,16 @@ export const PURCHASE_LINE_MAX_ROWS = 20000;
 export const ITEM_SALES_SHEET = "Podaci o stavkama računa";
 export const DEFAULT_TARGET_FOOD_COST_PCT = 30;
 export const DEFAULT_PRICE_ALERT_PCT = 5;
+export const GENERIC_CV_THRESHOLD = 0.4;
+export const PRICE_BASELINE_DAYS = 90;
+export const GENERIC_ARTICLE_STEMS = [
+  "povrce", "povrće", "voce", "voće", "meso", "pecivo", "mlijecni", "mliječni", "perad", "svinjetina",
+  "govedina", "riba", "sir", "zacini", "začini", "umaci", "namazi", "slatki dodaci", "zitarice", "žitarice",
+  "sjemenke", "brasno", "brašno", "preradeno", "prerađeno", "rakovi", "glavonosci", "suhomesnati",
+  "alkohol kuhinja", "jaja", "mljeveno", "janjetina", "skoljke", "školjke", "tjestenina", "njoke",
+  "riza", "riža", "palenta", "slag", "šlag", "tartufata", "kava", "mlijeko", "caj", "čaj",
+  "maslinovo ulje", "sokovi", "prirodni sokovi", "gazirani sok", "likeri", "sirupi",
+] as const;
 export const DEFAULT_FOOD_VAT_PCT = 13;
 export const DEFAULT_DRINK_VAT_PCT = 25;
 export const PRIMKE_LINES_SHEET = "Podaci o stavkama primki";
@@ -256,6 +266,104 @@ export function inferGroup(articleName: string): string {
 export function priceChangePct(current: number, previous: number): number | null {
   if (previous === 0) return current === 0 ? 0 : null;
   return roundMoney(((current - previous) / Math.abs(previous)) * 100);
+}
+
+export function median(values: number[]): number | null {
+  const sorted = values.filter((value) => Number.isFinite(value)).slice().sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid]!;
+  return roundPrice((sorted[mid - 1]! + sorted[mid]!) / 2);
+}
+
+export function coefficientOfVariation(values: number[]): number | null {
+  const clean = values.filter((value) => Number.isFinite(value) && value > 0);
+  if (clean.length < 5) return null;
+  const mean = clean.reduce((sum, value) => sum + value, 0) / clean.length;
+  if (!mean) return null;
+  const variance = clean.reduce((sum, value) => sum + (value - mean) ** 2, 0) / clean.length;
+  return Math.sqrt(variance) / mean;
+}
+
+export function rejectPriceOutliers(values: number[]): number[] {
+  const clean = values.filter((value) => Number.isFinite(value));
+  if (clean.length < 5) return clean;
+  const sorted = clean.slice().sort((a, b) => a - b);
+  const q1 = sorted[Math.floor((sorted.length - 1) * 0.25)]!;
+  const q3 = sorted[Math.floor((sorted.length - 1) * 0.75)]!;
+  const iqr = q3 - q1;
+  const lo = q1 - 1.5 * iqr;
+  const hi = q3 + 1.5 * iqr;
+  const kept = clean.filter((value) => value >= lo && value <= hi);
+  return kept.length > 0 ? kept : clean;
+}
+
+export function looksGenericArticleName(name: string): boolean {
+  const folded = foldKey(name).normalize("NFD").replace(/\p{M}/gu, "");
+  const withoutUnit = folded.replace(/\b(kg|lit|kom|l)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (!withoutUnit) return false;
+  if (/\d/.test(withoutUnit)) return false;
+  return GENERIC_ARTICLE_STEMS.some((stem) => {
+    const needle = stem.normalize("NFD").replace(/\p{M}/gu, "");
+    return withoutUnit === needle || withoutUnit.includes(needle);
+  });
+}
+
+export function detectGenericArticle(input: {
+  name: string;
+  prices: number[];
+  genericLocked?: boolean;
+  genericArticle?: boolean;
+}): boolean {
+  if (input.genericLocked) return Boolean(input.genericArticle);
+  if (looksGenericArticleName(input.name)) return true;
+  const cv = coefficientOfVariation(input.prices);
+  return cv !== null && cv >= GENERIC_CV_THRESHOLD;
+}
+
+export type PricePoint = {
+  date: string;
+  price: number;
+  quantity: number;
+};
+
+export type PriceAlertDraft = {
+  previous: number;
+  current: number;
+  changePct: number;
+  date: string;
+  recentQuantity: number;
+  impactEur: number;
+};
+
+export function buildSupplierPriceAlert(
+  points: PricePoint[],
+  thresholdPct: number,
+  baselineDays = PRICE_BASELINE_DAYS,
+): PriceAlertDraft | null {
+  if (points.length < 3) return null;
+  const ordered = points.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const latestDate = ordered[ordered.length - 1]!.date;
+  const latestPrices = ordered.filter((point) => point.date === latestDate).map((point) => point.price);
+  const current = median(latestPrices);
+  if (current === null) return null;
+  const windowStart = addIsoDays(latestDate, -baselineDays);
+  const baselinePoints = ordered.filter((point) => point.date >= windowStart && point.date < latestDate);
+  const baseline = median(rejectPriceOutliers(baselinePoints.map((point) => point.price)));
+  if (baseline === null || baseline === 0) return null;
+  const changePct = priceChangePct(current, baseline);
+  if (changePct === null || Math.abs(changePct) < thresholdPct) return null;
+  const recentQuantity = ordered
+    .filter((point) => point.date >= windowStart)
+    .reduce((sum, point) => sum + point.quantity, 0);
+  return {
+    previous: baseline,
+    current,
+    changePct,
+    date: latestDate,
+    recentQuantity: roundQty(recentQuantity),
+    impactEur: roundMoney(Math.abs(current - baseline) * recentQuantity),
+  };
 }
 
 export function effectiveUnitPrice(unitPrice: number, quantity: number, discount: number, lineTotal: number): number {

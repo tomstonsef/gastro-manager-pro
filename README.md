@@ -94,7 +94,7 @@ Stranica `/weekly-result` prikazuje tjednu dobit i gubitak po ISO tjednima (pone
 
 ## Recepture, food cost i cijene dobavljača
 
-Faza 1 dodaje `/recipes`, `/item-sales`, `/food-cost` i `/supplier-prices`. Iznosi su neto, bez PDV-a. Vlasnik, administrator i voditelj vide module. Uvoz prodaje artikala radi `POST /api/remaris/item-sales/import` samo za vlasnika i administratora: JSON `rows` ili Excel list `Podaci o stavkama računa`. Stavke se zbrajaju po danu, lokalu, šifri i načinu plaćanja. Neto je `Ukupno neto`, bruto je `Ukupno`. `PDV`, `PNP` i `Ukupno račun` ponavljaju cijeli račun i ne zbrajaju se. Remaris lokal `ZAP Gripe` mapira se na Pogon. Uvoz stavki primki radi `POST /api/purchase-lines/import`. Ručni SQL je `prisma/manual/20261229180000_phase1_food_cost.sql`. Aplikacija ne uvozi produkcijske datoteke sama.
+Faza 1 dodaje `/recipes`, `/item-sales`, `/food-cost` i `/supplier-prices`. Iznosi su neto, bez PDV-a. Vlasnik, administrator i voditelj vide module. Uvoz prodaje artikala radi `POST /api/remaris/item-sales/import` samo za vlasnika i administratora: JSON `rows` ili Excel list `Podaci o stavkama računa`. Stavke se zbrajaju po danu, lokalu, šifri i načinu plaćanja. Neto je `Ukupno neto`, bruto je `Ukupno`. `PDV`, `PNP` i `Ukupno račun` ponavljaju cijeli račun i ne zbrajaju se. Remaris lokal `ZAP Gripe` mapira se na Pogon. Uvoz stavki primki radi `POST /api/purchase-lines/import`. Ručni SQL je `prisma/manual/20261229180000_phase1_food_cost.sql`. Oznaka općeg/generičkog artikla je u `prisma/manual/20261229190000_generic_article_alerts.sql`. Upozorenja cijena uspoređuju zadnju cijenu s medijanom prethodnih 90 dana i zadano skrivaju generičke artikle. Aplikacija ne uvozi produkcijske datoteke sama.
 
 ## Wolt financije
 

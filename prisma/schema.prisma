@@ -1467,6 +1467,8 @@ model FoodIngredient {
   lastPurchasePrice     Decimal?               @db.Decimal(12, 4)
   lastPurchaseDate      DateTime?              @db.Date
   lastPurchaseSupplier  String?
+  genericArticle        Boolean                @default(false)
+  genericLocked         Boolean                @default(false)
   isActive              Boolean                @default(true)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt

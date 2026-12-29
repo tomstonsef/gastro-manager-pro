@@ -37,6 +37,7 @@ export function RecipesBoard({ board, tab }: { board: Board; tab: string }) {
       groupName: String(form.get("groupName") ?? ""),
       currentNetPrice: String(form.get("currentNetPrice") ?? ""),
       priceLocked: form.get("priceLocked") === "on",
+      genericArticle: form.get("genericArticle") === "on",
     });
     if (ok) event.currentTarget.reset();
   }
@@ -138,6 +139,7 @@ export function RecipesBoard({ board, tab }: { board: Board; tab: string }) {
             <label>Grupa<input name="groupName" /></label>
             <label>Cijena bez PDV-a (€)<input name="currentNetPrice" /></label>
             <label className="weekly-check"><input type="checkbox" name="priceLocked" /> Ručna cijena, ne prepisuj iz primki</label>
+            <label className="weekly-check"><input type="checkbox" name="genericArticle" /> Opći/generički artikl</label>
             <button className="primary" type="submit" disabled={busy}>Spremi namirnicu</button>
           </form>
           <div className="table-wrap">
@@ -146,7 +148,7 @@ export function RecipesBoard({ board, tab }: { board: Board; tab: string }) {
               <tbody>
                 {board.ingredients.map((row) => (
                   <tr key={row.id}>
-                    <td>{row.name}<span>{row.unit}</span></td>
+                    <td>{row.name}<span>{row.unit}{row.genericArticle ? " · opći/generički artikl" : ""}</span></td>
                     <td>{row.groupName}</td>
                     <td>{formatEur(row.currentNetPrice)}</td>
                     <td>{row.priceLocked ? "Ručno" : "Primka"}</td>
