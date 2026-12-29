@@ -892,7 +892,6 @@ export async function loadWeeklyResult(
 
 export async function exportWeeklyResult(actor: CurrentUser, input: { year: number; week?: string | null; locationId?: string | null; today: string; basis?: string | null }) {
   const bundle = await loadWeeklyResult(actor, input);
-  const label = basisLabel(bundle.basis);
   const header = [
     "Tjedan", "Od", "Do",
     moneyHeader("Prihod Remaris", bundle.basis),
