@@ -15,6 +15,11 @@ import {
   rollupWeek,
   spreadEvenly,
   emptyDay,
+  estimateNetFromGross,
+  fixedCostBasisAmount,
+  parseBasis,
+  purchaseAmounts,
+  basisLabel,
 } from "../lib/weekly-result-rules.ts";
 
 test("RBAC lets owners, admins and managers open weekly result; import stays owner/admin", () => {
@@ -123,6 +128,25 @@ test("week rollup skips Wolt revenue when it is already in Remaris and flags mis
   assert.equal(hidden.result, 770);
 });
 
+test("net basis helpers estimate purchase VAT and deduct recoverable fixed-cost VAT", () => {
+  assert.equal(parseBasis(null), "net");
+  assert.equal(parseBasis("gross"), "gross");
+  assert.equal(basisLabel("net"), "bez PDV-a");
+  assert.equal(basisLabel("gross"), "s PDV-om");
+  const estimated = purchaseAmounts({ gross: 100, net: 100, vat: 0, vatSplitKnown: false, ratePct: 13 });
+  assert.equal(estimated.estimated, true);
+  assert.equal(estimated.net, 100);
+  assert.equal(estimated.vat, 13);
+  assert.equal(estimated.gross, 113);
+  const real = purchaseAmounts({ gross: 113, net: 100, vat: 13, vatSplitKnown: true, ratePct: 25 });
+  assert.equal(real.estimated, false);
+  assert.equal(real.net, 100);
+  assert.deepEqual(estimateNetFromGross(125, 25), { net: 100, vat: 25 });
+  assert.equal(fixedCostBasisAmount({ gross: 125, vatAmount: 25, vatDeductible: true, basis: "net" }).cost, 100);
+  assert.equal(fixedCostBasisAmount({ gross: 125, vatAmount: 25, vatDeductible: false, basis: "net" }).cost, 125);
+  assert.equal(fixedCostBasisAmount({ gross: 125, vatAmount: 25, vatDeductible: true, basis: "gross" }).cost, 125);
+});
+
 test("manual SQL and nav label exist for the weekly result module", () => {
   const migration = readFileSync(new URL("../prisma/migrations/20261229160000_weekly_result/migration.sql", import.meta.url));
   const sql = readFileSync(new URL("../prisma/manual/20261229160000_weekly_result.sql", import.meta.url), "utf8");
@@ -137,4 +161,19 @@ test("manual SQL and nav label exist for the weekly result module", () => {
   assert.match(sql, /20261229160000_weekly_result/);
   assert.match(shell, /Tjedni rezultat/);
   assert.match(shell, /\/weekly-result/);
+  const netMigration = readFileSync(new URL("../prisma/migrations/20261229170000_weekly_result_net_basis/migration.sql", import.meta.url));
+  const netSql = readFileSync(new URL("../prisma/manual/20261229170000_weekly_result_net_basis.sql", import.meta.url), "utf8");
+  const netChecksum = createHash("sha256").update(netMigration).digest("hex");
+  assert.match(netSql, /purchaseVatRatePct/);
+  assert.match(netSql, /vatSplitKnown/);
+  assert.match(netSql, /vatDeductible/);
+  assert.match(netSql, /Do not rewrite RemarisSupplierSpend amounts/);
+  const spending = readFileSync(new URL("../app/supplier-spending/SupplierSpendingBoard.tsx", import.meta.url), "utf8");
+  assert.match(spending, /BEZ PDV-a/);
+  assert.match(spending, /Neto \(bez PDV-a\)/);
+  assert.match(netSql, new RegExp(netChecksum));
+  const board = readFileSync(new URL("../app/weekly-result/WeeklyResultBoard.tsx", import.meta.url), "utf8");
+  assert.match(board, /bez PDV-a/);
+  assert.match(board, /s PDV-om/);
+  assert.match(board, /PDV OBVEZA \(PROCJENA\)/);
 });

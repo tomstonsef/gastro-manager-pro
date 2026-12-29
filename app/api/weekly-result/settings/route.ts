@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     if (!actor) return NextResponse.json({ error: WEEKLY_RESULT_UNAUTH }, { status: 401, headers: NO_STORE });
     if (!canManageFinance(actor.role)) return NextResponse.json({ error: WEEKLY_RESULT_FORBIDDEN }, { status: 403, headers: NO_STORE });
     if (!canManageCompany(actor.role)) return NextResponse.json({ error: WEEKLY_RESULT_WRITE_FORBIDDEN }, { status: 403, headers: NO_STORE });
-    const body = await request.json().catch(() => null) as { woltSalesAlreadyInRemaris?: unknown } | null;
+    const body = await request.json().catch(() => null) as { woltSalesAlreadyInRemaris?: unknown; purchaseVatRatePct?: unknown } | null;
     if (!body) return NextResponse.json({ error: "JSON nije ispravan." }, { status: 400, headers: NO_STORE });
     const result = await saveWeeklySettings(actor, body);
     return NextResponse.json(result, { headers: NO_STORE });

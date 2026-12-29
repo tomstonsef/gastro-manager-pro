@@ -46,6 +46,71 @@ export const FIXED_COST_FREQUENCY_LABELS: Record<FixedCostFrequencyName, string>
   ONE_OFF: "Jednokratno",
 };
 
+export type ResultBasis = "net" | "gross";
+
+export function parseBasis(value: string | null | undefined): ResultBasis {
+  return value === "gross" ? "gross" : "net";
+}
+
+export function basisLabel(basis: ResultBasis): string {
+  return basis === "gross" ? "s PDV-om" : "bez PDV-a";
+}
+
+export function basisTitle(basis: ResultBasis): string {
+  return basis === "gross" ? "Bruto (s PDV-om)" : "Neto (bez PDV-a)";
+}
+
+export function moneyHeader(label: string, basis: ResultBasis): string {
+  return `${label} (${basisLabel(basis)})`;
+}
+
+export const DEFAULT_PURCHASE_VAT_FALLBACK_PCT = 13;
+
+export function defaultVatDeductible(category: FixedCostCategoryName): boolean {
+  return category !== "KREDIT" && category !== "OSTALO";
+}
+
+export function estimateNetFromGross(gross: number, ratePct: number): { net: number; vat: number } {
+  const rate = Number.isFinite(ratePct) && ratePct >= 0 ? ratePct : DEFAULT_PURCHASE_VAT_FALLBACK_PCT;
+  const net = roundMoney(gross / (1 + rate / 100));
+  return { net, vat: roundMoney(gross - net) };
+}
+
+export function derivedSalesVatRatePct(vatTotal: number, netTotal: number): number | null {
+  if (!netTotal) return null;
+  return roundMoney((vatTotal / netTotal) * 100);
+}
+
+export function purchaseAmounts(input: {
+  gross: number;
+  net: number;
+  vat: number;
+  vatSplitKnown: boolean;
+  ratePct: number;
+}): { net: number; vat: number; gross: number; estimated: boolean } {
+  const net = roundMoney(input.net);
+  if (input.vatSplitKnown) {
+    const vat = roundMoney(input.vat);
+    return { net, vat, gross: roundMoney(input.gross || net + vat), estimated: false };
+  }
+  const vat = roundMoney(net * (Number.isFinite(input.ratePct) ? input.ratePct : DEFAULT_PURCHASE_VAT_FALLBACK_PCT) / 100);
+  return { net, vat, gross: roundMoney(net + vat), estimated: true };
+}
+
+export function fixedCostBasisAmount(input: {
+  gross: number;
+  vatAmount: number | null;
+  vatDeductible: boolean;
+  basis: ResultBasis;
+}): { cost: number; inputVat: number } {
+  const gross = roundMoney(input.gross);
+  const vat = input.vatAmount === null ? 0 : roundMoney(input.vatAmount);
+  if (input.basis === "gross" || !input.vatDeductible || input.vatAmount === null) {
+    return { cost: gross, inputVat: input.vatDeductible ? vat : 0 };
+  }
+  return { cost: roundMoney(gross - vat), inputVat: vat };
+}
+
 export const PAYROLL_SOURCE_LABELS = {
   MANUAL: "Ručni unos troška plaća (bruto II)",
   FINANCE: "Financije — kategorija Plaće i doprinosi",
@@ -55,15 +120,16 @@ export const PAYROLL_SOURCE_LABELS = {
 export type PayrollSource = keyof typeof PAYROLL_SOURCE_LABELS;
 
 export const DOUBLE_COUNT_RULES = [
-  "Prihod Remaris: zbroj bruto iznosa iz RemarisDailySales, uključujući načine plaćanja Wolt i Glovo.",
+  "Zadani prikaz je neto (bez PDV-a). Bruto (s PDV-om) uključuje se prekidačem.",
+  "Prihod Remaris neto: zbroj netAmount (Ukupno − PDV − PNP). Bruto prikaz koristi grossAmount. PDV i PNP prikazuju se odvojeno.",
   "Wolt narudžbe su već u Remaris kasi (ZAP Gripe / Pogon). Zadano je „Wolt prodaja je već u Remaris prometu”: Wolt obračunska prodaja se ne zbraja ponovno, a udio Wolt prodaje čita se iz paymentType=Wolt.",
-  "Wolt rashod: provizija i naknade iz WoltSettlementPeriod, ravnomjerno po danima razdoblja.",
+  "Wolt rashod neto: invoice_total_net, odnosno provizija neto + naknade neto. Pretporez na Wolt računu nije trošak na neto osnovi. Odbitci ispravaka koriste neto kad postoji.",
   "Financije PRIHOD_KASA: ulazi samo na dane bez Remaris prometa.",
   "Financije PRIHOD_WOLT: ulazi samo na dane bez Wolt obračuna i samo kad Wolt nije već u Remarisu.",
   "Financije PRIHOD_OSTALO: uvijek ulazi u ostali prihod.",
-  "Nabava: RemarisSupplierSpend bruto po datumu dokumenta (Ulazi po brojevima). Financije DOBAVLJACI ulaze samo na dane bez Remaris nabave.",
+  "Nabava: Remaris Ukupno je neto (bez PDV-a). netAmount je mjerodavan. Na neto osnovi nabava je netAmount, bez procjene. Na bruto osnovi dokument bez PDV-a dobiva procijenjeni PDV i oznaku procjena. Stvarni vatAmount zamjenjuje procjenu. Financije DOBAVLJACI ulaze samo na dane bez Remaris nabave.",
   "Plaće: ručni bruto II za mjesec ima prednost; zatim financije PLACE; zatim zbroj ugovorenih plaća aktivnih zaposlenika. Financije PLACE se ne zbrajaju drugi put kad je izvor PLACE ili ručni unos.",
-  "Fiksni troškovi: unosi iz taba Fiksni troškovi, razmjerno po danima. Financije NAJAM se preskaču ako postoji fiksni NAJAM koji pokriva taj dan. Financije REZIJE se preskaču ako postoji bilo koji fiksni režijski trošak koji pokriva taj dan.",
+  "Fiksni troškovi: iznos je bruto. Na neto osnovi, ako je PDV unesen i „PDV se može odbiti”, trošak je bruto − PDV. Financije NAJAM se preskaču ako postoji fiksni NAJAM koji pokriva taj dan. Financije REZIJE se preskaču ako postoji bilo koji fiksni režijski trošak koji pokriva taj dan.",
   "Stari dnevni Wolt unosi (WoltEntry) se ne koriste, da se ne duplicira obračun WoltSettlementPeriod.",
   "Remaris lokali mapiraju se na objekte: ZAP Kitchen & Bar na glavni restoran, ZAP Gripe na Pogon. Mapiranje se može promijeniti u postavkama.",
   "Nabava iz Remarisa nema lokaciju: na prikazu jednog objekta ulazi samo na razini tvrtke.",
@@ -137,6 +203,7 @@ export type FixedCostInput = {
   name?: string | null;
   amount?: number | string | null;
   vatAmount?: number | string | null;
+  vatDeductible?: boolean | string | null;
   frequency?: string | null;
   validFrom?: string | null;
   validTo?: string | null;
@@ -149,6 +216,7 @@ export type ParsedFixedCost = {
   name: string;
   amount: number;
   vatAmount: number | null;
+  vatDeductible: boolean;
   frequency: FixedCostFrequencyName;
   validFrom: string;
   validTo: string | null;
@@ -169,6 +237,9 @@ export type DayBucket = {
   payroll: number;
   fixedByCategory: Record<FixedCostCategoryName, number>;
   otherExpense: number;
+  outputVat: number;
+  inputVat: number;
+  purchaseEstimated: boolean;
   hasRemarisSales: boolean;
   hasWoltPeriod: boolean;
   hasSupplierSpend: boolean;
@@ -198,6 +269,10 @@ export type WeekTotals = {
   otherExpense: number;
   expense: number;
   result: number;
+  outputVat: number;
+  inputVat: number;
+  vatLiability: number;
+  purchaseEstimated: boolean;
   marginPct: number | null;
   foodCostPct: number | null;
   labourPct: number | null;
@@ -340,6 +415,9 @@ export function emptyDay(date: string): DayBucket {
     payroll: 0,
     fixedByCategory: emptyFixed(),
     otherExpense: 0,
+    outputVat: 0,
+    inputVat: 0,
+    purchaseEstimated: false,
     hasRemarisSales: false,
     hasWoltPeriod: false,
     hasSupplierSpend: false,
@@ -540,6 +618,9 @@ export function parseFixedCostInput(input: FixedCostInput): { ok: true; value: P
       name,
       amount,
       vatAmount,
+      vatDeductible: input.vatDeductible === undefined || input.vatDeductible === null || input.vatDeductible === ""
+        ? defaultVatDeductible(category)
+        : input.vatDeductible === true || input.vatDeductible === "true" || input.vatDeductible === "on" || input.vatDeductible === "1",
       frequency,
       validFrom,
       validTo,
@@ -571,7 +652,7 @@ export function rollupWeek(
   week: IsoWeek,
   days: Map<string, DayBucket>,
   payrollSources: { month: string; source: PayrollSource; label: string }[],
-  options: { woltInRemaris: boolean; locationScoped: boolean },
+  options: { woltInRemaris: boolean; locationScoped: boolean; basis?: ResultBasis },
 ): WeekTotals {
   const totals = {
     remarisRevenue: 0,
@@ -585,6 +666,9 @@ export function rollupWeek(
     woltCommissionGross: 0,
     woltOtherFees: 0,
     otherExpense: 0,
+    outputVat: 0,
+    inputVat: 0,
+    purchaseEstimated: false,
     fixedByCategory: emptyFixed(),
     hasRemarisSales: false,
     hasWoltPeriod: false,
@@ -604,6 +688,9 @@ export function rollupWeek(
     totals.woltCommissionGross += day.woltCommissionGross;
     totals.woltOtherFees += day.woltOtherFees;
     totals.otherExpense += day.otherExpense;
+    totals.outputVat += day.outputVat;
+    totals.inputVat += day.inputVat;
+    totals.purchaseEstimated = totals.purchaseEstimated || day.purchaseEstimated;
     for (const category of FIXED_COST_CATEGORIES) {
       totals.fixedByCategory[category] += day.fixedByCategory[category];
     }
@@ -623,7 +710,10 @@ export function rollupWeek(
   const woltCommissionNet = roundMoney(totals.woltCommissionNet);
   const woltCommissionGross = roundMoney(totals.woltCommissionGross);
   const woltOtherFees = roundMoney(totals.woltOtherFees);
-  const woltCosts = roundMoney(woltCommissionGross + woltOtherFees);
+  const basis = options.basis ?? "gross";
+  const woltCosts = basis === "net"
+    ? roundMoney(woltCommissionNet + woltOtherFees)
+    : roundMoney(woltCommissionGross + woltOtherFees);
   const otherExpense = roundMoney(totals.otherExpense);
   const fixedByCategory = emptyFixed();
   let fixedTotal = 0;
@@ -639,6 +729,7 @@ export function rollupWeek(
   if (!options.woltInRemaris && !totals.hasWoltPeriod) badges.push("nema Wolt obračuna za ovaj tjedan");
   if (!totals.hasSupplierSpend && !options.locationScoped) badges.push("nema nabave za ovaj tjedan");
   if (!totals.hasPayroll) badges.push("nema troška plaća za ovaj tjedan");
+  if (totals.purchaseEstimated) badges.push("procjena");
   return {
     key: week.key,
     year: week.year,
@@ -663,6 +754,10 @@ export function rollupWeek(
     otherExpense,
     expense,
     result,
+    outputVat: roundMoney(totals.outputVat),
+    inputVat: roundMoney(totals.inputVat),
+    vatLiability: roundMoney(totals.outputVat - totals.inputVat),
+    purchaseEstimated: totals.purchaseEstimated,
     marginPct: pctOf(result, revenue),
     foodCostPct: pctOf(supplierSpend, revenue),
     labourPct: pctOf(payroll, revenue),

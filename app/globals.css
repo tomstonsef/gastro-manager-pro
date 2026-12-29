@@ -316,5 +316,5 @@ body{min-height:100vh;min-height:100dvh}
 .weekly-rules{margin:0 0 18px;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.55}
 .weekly-check{display:flex;gap:10px;align-items:center}
 .weekly-result-page .tag{margin-right:6px}
-.weekly-result-page .stats.wolt-finance-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+.weekly-result-page .stats.wolt-finance-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 

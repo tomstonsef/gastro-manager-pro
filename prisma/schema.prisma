@@ -173,6 +173,7 @@ model Company {
   fixedCosts            FixedCost[]
   payrollMonthOverrides PayrollMonthOverride[]
   woltSalesAlreadyInRemaris Boolean @default(true)
+  purchaseVatRatePct Decimal? @db.Decimal(5, 2)
 }
 
 model Location {
@@ -1109,6 +1110,7 @@ model RemarisSupplierSpend {
   netAmount      Decimal   @db.Decimal(12, 2)
   vatAmount      Decimal   @db.Decimal(12, 2)
   grossAmount    Decimal   @db.Decimal(12, 2)
+  vatSplitKnown  Boolean   @default(false)
   notes          String?
   source         String    @default("REMARIS_AUTO")
   sourceRef      String?
@@ -1384,6 +1386,7 @@ model FixedCost {
   name        String
   amount      Decimal            @db.Decimal(12, 2)
   vatAmount   Decimal?           @db.Decimal(12, 2)
+  vatDeductible Boolean          @default(true)
   frequency   FixedCostFrequency
   validFrom   DateTime           @db.Date
   validTo     DateTime?          @db.Date

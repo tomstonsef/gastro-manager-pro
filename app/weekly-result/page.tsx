@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function WeeklyResultPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string; week?: string; location?: string; tab?: string }>;
+  searchParams: Promise<{ year?: string; week?: string; location?: string; tab?: string; basis?: string }>;
 }) {
   const query = await searchParams;
   try {
@@ -29,6 +29,7 @@ export default async function WeeklyResultPage({
       week: query.week,
       locationId: query.location,
       today,
+      basis: query.basis,
     });
     return (
       <AppShell user={user} active="weekly" crumb="Tjedni rezultat">
@@ -37,7 +38,7 @@ export default async function WeeklyResultPage({
     );
   } catch (error) {
     if (isMissingRelation(error)) {
-      return <StatusCard eyebrow="MIGRACIJA" title="Tjedni rezultat čeka bazu." body="Primijenite migraciju 20261229160000_weekly_result ili ručni SQL prisma/manual/20261229160000_weekly_result.sql." href="/" action="Natrag" />;
+      return <StatusCard eyebrow="MIGRACIJA" title="Tjedni rezultat čeka bazu." body="Primijenite migracije 20261229160000_weekly_result i 20261229170000_weekly_result_net_basis ili ručni SQL prisma/manual/20261229170000_weekly_result_net_basis.sql." href="/" action="Natrag" />;
     }
     if (isDatabaseUnavailable(error)) {
       logDatabaseError("weekly-result", error);

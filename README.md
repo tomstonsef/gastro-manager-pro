@@ -90,7 +90,7 @@ Fizičke lokacije su u tablici `Location`. Vlasnik može imati i drugu lokaciju,
 
 ## Tjedni rezultat
 
-Stranica `/weekly-result` prikazuje tjednu dobit i gubitak po ISO tjednima (ponedjeljak–nedjelja, Europe/Zagreb) za 2026. i ostale godine. Vlasnik, administrator i voditelj vide pregled. Uvoz Remaris prometa radi `POST /api/remaris/daily-sales/import` samo za vlasnika i administratora. Wolt narudžbe su već u Remaris kasi, pa je zastavica „Wolt prodaja je već u Remaris prometu” zadano uključena: Wolt prodaja se ne zbraja ponovno, a udio Wolta čita se iz načina plaćanja Wolt. Remaris lokali `ZAP Kitchen & Bar` i `ZAP Gripe` mapiraju se na objekte u postavkama. Nabava iz izvještaja Ulazi po brojevima ide postojećim `POST /api/supplier-spending/import` po dokumentu i datumu. Ručni SQL je `prisma/manual/20261229160000_weekly_result.sql`.
+Stranica `/weekly-result` prikazuje tjednu dobit i gubitak po ISO tjednima (ponedjeljak–nedjelja, Europe/Zagreb) za 2026. i ostale godine. Vlasnik, administrator i voditelj vide pregled. Uvoz Remaris prometa radi `POST /api/remaris/daily-sales/import` samo za vlasnika i administratora. Wolt narudžbe su već u Remaris kasi, pa je zastavica „Wolt prodaja je već u Remaris prometu” zadano uključena: Wolt prodaja se ne zbraja ponovno, a udio Wolta čita se iz načina plaćanja Wolt. Remaris lokali `ZAP Kitchen & Bar` i `ZAP Gripe` mapiraju se na objekte u postavkama. Nabava iz izvještaja Ulazi po brojevima ide postojećim `POST /api/supplier-spending/import` po dokumentu i datumu. Ručni SQL je `prisma/manual/20261229160000_weekly_result.sql`. Zadani prikaz je neto, bez PDV-a. Ručni SQL za neto osnovu je `prisma/manual/20261229170000_weekly_result_net_basis.sql`.
 
 ## Wolt financije
 

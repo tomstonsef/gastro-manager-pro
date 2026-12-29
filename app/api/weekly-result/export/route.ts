@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       week: url.searchParams.get("week"),
       locationId: url.searchParams.get("location"),
       today,
+      basis: url.searchParams.get("basis"),
     });
     return new NextResponse(new Uint8Array(packed.bytes), {
       headers: {
