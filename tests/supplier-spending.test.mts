@@ -81,6 +81,23 @@ test("CSV and XLSX Remaris exports map Croatian headers", () => {
   assert.equal(roundTrip[1]?.[0], "Pivovara");
 });
 
+test("Ulazi po brojevima headers map Primka, Temelj and Ukupno without VAT split", () => {
+  const csv = "Primka;Datum;Dobavljač;Temelj;Način plaćanja;Rabat;Ukupno\nPR-22;03.12.2026;Metro;Narudžba 8;Virman;0;125,50\n";
+  const parsed = rowsToSpendEntries(readCsvRows(csv));
+  assert.equal(parsed.entries.length, 1);
+  assert.equal(parsed.entries[0]?.documentNumber, "PR-22");
+  assert.equal(parsed.entries[0]?.entryDate, "03.12.2026");
+  assert.equal(parsed.entries[0]?.grossAmount, 125.5);
+  assert.match(String(parsed.entries[0]?.notes ?? ""), /Narudžba 8/);
+  const row = normalizeEntry(parsed.entries[0]!, "2026-12-01");
+  assert.equal("error" in row, false);
+  if (!("error" in row)) {
+    assert.equal(row.entryDate, "2026-12-03");
+    assert.equal(row.vatAmount, 0);
+    assert.equal(row.netAmount, 125.5);
+  }
+});
+
 test("manual supplier spending SQL matches the migration checksum and stays additive", () => {
   const migration = readFileSync(new URL("../prisma/migrations/20261221140000_remaris_supplier_spend/migration.sql", import.meta.url));
   const manual = readFileSync(new URL("../prisma/manual/20261221140000_remaris_supplier_spend.sql", import.meta.url), "utf8");

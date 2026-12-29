@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Receipt, Settings, ShieldAlert, ShoppingCart, Users, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Receipt, Settings, ShieldAlert, ShoppingCart, TrendingUp, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canExportAccounting, canManageCompany, canManageEmployees, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageCompany, canManageEmployees, canManageFinance, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "wolt" | "haccp" | "compliance";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance";
   crumb: string;
   children: ReactNode;
 }) {
@@ -26,6 +26,7 @@ export function AppShell({
   const accounting = canExportAccounting(user.role);
   const receipts = canManageSlinavci(user.role);
   const spending = canManageSupplierSpending(user.role);
+  const weekly = canManageFinance(user.role);
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -94,6 +95,11 @@ export function AppShell({
         <Link className={active === "finance" ? "nav-item active" : "nav-item"} href="/finance">
           <Wallet size={18} /> Financije
         </Link>
+        {weekly ? (
+          <Link className={active === "weekly" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/weekly-result" aria-current={active === "weekly" ? "page" : undefined}>
+            <TrendingUp size={18} /> Tjedni rezultat
+          </Link>
+        ) : null}
         {wolt ? (
           <Link className={active === "wolt" ? "nav-item active" : "nav-item"} href="/wolt">
             <Bike size={18} /> Wolt
@@ -149,6 +155,7 @@ export function AppShell({
           <Link href="/haccp">HACCP</Link>
           <Link href="/compliance">Rokovi</Link>
           <Link href="/finance">Financije</Link>
+          {weekly ? <Link href="/weekly-result">Tjedni rezultat</Link> : null}
           {wolt ? <Link href="/wolt">Wolt</Link> : null}
           {staff ? <Link href="/employees">Zaposlenici</Link> : null}
           <Link href="/schedule">Raspored</Link>

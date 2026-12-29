@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
+  TrendingUp,
   Users,
   Wallet,
 } from "lucide-react";
@@ -23,7 +24,7 @@ import { StatusCard } from "@/components/StatusCard";
 import { getCurrentUser } from "@/lib/auth";
 import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/lib/errors";
 import { pendingLeaveCount } from "@/lib/leave";
-import { canExportAccounting, canManageEmployees, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageEmployees, canManageFinance, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
 import { ExpiryAlerts } from "@/components/ExpiryAlerts";
 import { OpsHomeAlerts } from "@/components/OpsHomeAlerts";
 import { complianceDashboardAlerts } from "@/lib/compliance";
@@ -47,6 +48,7 @@ const modules = [
   { icon: Receipt, title: "Računi (izvan e-Računa)", description: "Svi računi koji nisu e-Računi (papirnati, gotovinski, R1 i ostali računi)" },
   { icon: ShoppingCart, title: "Potrošnja dobavljača", description: "Mjesečne Remaris primke i konačni iznosi po dobavljaču" },
   { icon: Wallet, title: "Financije", description: "Troškovi, prihodi i izvještaji" },
+  { icon: TrendingUp, title: "Tjedni rezultat", description: "Tjedna dobit i gubitak po tvrtki i objektu" },
   { icon: Bike, title: "Wolt", description: "Virtualni brendovi, promet i isplate" },
   { icon: ClipboardCheck, title: "HACCP", description: "Temperature, prijem robe i check-liste smjene" },
   { icon: ShieldAlert, title: "Rokovi i atesti", description: "Zakonski i tehnički rokovi lokala" },
@@ -68,6 +70,7 @@ export default async function Home() {
     const showWolt = canManageWolt(user.role);
     const showAccounting = canExportAccounting(user.role);
     const showSpending = canManageSupplierSpending(user.role);
+    const showWeekly = canManageFinance(user.role);
     const staffManager = canManageEmployees(user.role);
     const [locationCount, employeeCount, expiringDocuments, lowStock, expiryAlerts, wolt, deadlines, haccpToday, pendingLeave] = await Promise.all([
       prisma.location.count({ where: locationWhere }),
@@ -159,11 +162,11 @@ export default async function Home() {
                 <h2>Moduli poslovanja</h2>
                 <p>Centralno upravljanje svim dijelovima ugostiteljskog poslovanja.</p>
               </div>
-              <span className="module-count">{modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting) && (title !== "Potrošnja dobavljača" || showSpending)).length.toLocaleString("hr-HR")} MODULA</span>
+              <span className="module-count">{modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting) && (title !== "Potrošnja dobavljača" || showSpending) && (title !== "Tjedni rezultat" || showWeekly)).length.toLocaleString("hr-HR")} MODULA</span>
             </div>
             <div className="modules">
-              {modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting) && (title !== "Potrošnja dobavljača" || showSpending)).map(({ icon: Icon, title, description }) => {
-                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Godišnji i odsustva" ? "/leave" : title === "Paket za knjigovodstvo" ? (showAccounting ? "/accounting-export" : null) : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Računi (izvan e-Računa)" ? "/primke?tab=slinavci" : title === "Potrošnja dobavljača" ? (showSpending ? "/supplier-spending" : null) : title === "Financije" ? "/finance" : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
+              {modules.filter(({ title }) => (title !== "Računi (izvan e-Računa)" || receipts) && (title !== "Paket za knjigovodstvo" || showAccounting) && (title !== "Potrošnja dobavljača" || showSpending) && (title !== "Tjedni rezultat" || showWeekly)).map(({ icon: Icon, title, description }) => {
+                const href = title === "Zaposlenici" ? (staff ? "/employees" : null) : title === "Rasporedi" ? "/schedule" : title === "Dokumentacija" ? "/documents" : title === "HACCP" ? "/haccp" : title === "Rokovi i atesti" ? "/compliance" : title === "Godišnji i odsustva" ? "/leave" : title === "Paket za knjigovodstvo" ? (showAccounting ? "/accounting-export" : null) : title === "Skladište" ? "/inventory" : title === "Primke" ? "/primke" : title === "Računi (izvan e-Računa)" ? "/primke?tab=slinavci" : title === "Potrošnja dobavljača" ? (showSpending ? "/supplier-spending" : null) : title === "Financije" ? "/finance" : title === "Tjedni rezultat" ? (showWeekly ? "/weekly-result" : null) : title === "Wolt" ? (showWolt ? "/wolt" : null) : null;
                 const ready = Boolean(href);
                 const body = (
                   <>
