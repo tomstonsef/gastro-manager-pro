@@ -37,6 +37,7 @@ enum ContractType {
 enum AttemptKind {
   PIN_LOGIN
   SETUP
+  CLOCK_PIN
 }
 
 enum ShiftKind {
@@ -189,6 +190,10 @@ model Company {
   phase3Settings        Phase3Settings?
   ingredientAllergens   IngredientAllergen[]
   eInvoices             EInvoice[]
+  clockKioskDevices     ClockKioskDevice[]
+  clockQrNonces         ClockQrNonce[]
+  clockEvents           ClockEvent[]
+  clockOverviewGrants   ClockOverviewGrant[]
 }
 
 model Location {
@@ -233,6 +238,9 @@ model Location {
   inventoryParLevels    InventoryParLevel[]
   wasteEntries          WasteEntry[]
   purchaseOrders        PurchaseOrder[]
+  clockKioskDevices     ClockKioskDevice[]
+  clockQrNonces         ClockQrNonce[]
+  clockEvents           ClockEvent[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -299,6 +307,8 @@ model User {
   createdPurchaseOrders  PurchaseOrder[] @relation("PurchaseOrderAuthor")
   approvedPurchaseOrders PurchaseOrder[] @relation("PurchaseOrderApprover")
   sentPurchaseOrders     PurchaseOrder[] @relation("PurchaseOrderSender")
+  clockOverviewGrants    ClockOverviewGrant[]
+  activatedKiosks        ClockKioskDevice[] @relation("KioskActivator")
 }
 
 model Membership {
@@ -1911,4 +1921,83 @@ model EInvoiceVat {
   invoice       EInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+}
+
+enum ClockEventKind {
+  IN
+  OUT
+}
+
+model ClockKioskDevice {
+  id            String    @id @default(cuid())
+  companyId     String
+  locationId    String
+  name          String    @default("Kiosk")
+  tokenHash     String    @unique
+  activatedById String?
+  activatedAt   DateTime  @default(now())
+  lastSeenAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location      Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  activatedBy   User?     @relation("KioskActivator", fields: [activatedById], references: [id], onDelete: SetNull)
+  nonces        ClockQrNonce[]
+
+  @@index([companyId, locationId])
+}
+
+model ClockQrNonce {
+  id         String    @id @default(cuid())
+  companyId  String
+  locationId String
+  deviceId   String
+  nonceHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  device     ClockKioskDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, expiresAt])
+}
+
+model ClockEvent {
+  id            String         @id @default(cuid())
+  companyId     String
+  locationId    String
+  userHmac      String
+  day           DateTime       @db.Date
+  kind          ClockEventKind
+  version       Int            @default(1)
+  supersedesId  String?
+  isCurrent     Boolean        @default(true)
+  timeEntryId   String?
+  payloadCipher String
+  payloadIv     String
+  payloadTag    String
+  reason        String?
+  createdByHmac String?
+  createdAt     DateTime       @default(now())
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location      Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, day])
+  @@index([companyId, userHmac, day])
+  @@index([locationId, day])
+  @@index([timeEntryId])
+}
+
+model ClockOverviewGrant {
+  id          String   @id @default(cuid())
+  companyId   String
+  userId      String
+  grantedById String?
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([userId])
 }
