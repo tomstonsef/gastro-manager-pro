@@ -30,24 +30,32 @@ test("money, dates and deterministic source refs parse Remaris values", () => {
   assert.equal(parseSpendDate("2026-12-21"), "2026-12-21");
   const amounts = completeAmounts({ grossAmount: 125, netAmount: 100 });
   assert.equal(amounts.vatAmount, 25);
-  const ref = buildSourceRef({
-    supplierName: "  Metro  ",
-    documentNumber: "PR-1",
-    entryDate: "2026-12-02",
-    grossAmount: 125,
-  });
-  assert.equal(ref, "metro|pr-1|2026-12-02|125.00");
-  const row = normalizeEntry({
+  const ukupno = normalizeEntry({
     supplierName: "Metro",
     entryDate: "2.12.2026",
     documentNumber: "PR-1",
     grossAmount: 125,
-    netAmount: 100,
   });
-  assert.equal("error" in row, false);
-  if (!("error" in row)) {
-    assert.equal(row.vatAmount, 25);
-    assert.equal(row.sourceRef, ref);
+  assert.equal("error" in ukupno, false);
+  if (!("error" in ukupno)) {
+    assert.equal(ukupno.netAmount, 125);
+    assert.equal(ukupno.vatAmount, 0);
+    assert.equal(ukupno.grossAmount, 125);
+    assert.equal(ukupno.vatSplitKnown, false);
+    assert.equal(ukupno.sourceRef, "metro|pr-1|2026-12-02|125.00");
+  }
+  const withVat = normalizeEntry({
+    supplierName: "Metro",
+    entryDate: "2.12.2026",
+    documentNumber: "PR-1",
+    netAmount: 125,
+    vatAmount: 16.25,
+  });
+  assert.equal("error" in withVat, false);
+  if (!("error" in withVat)) {
+    assert.equal(withVat.grossAmount, 141.25);
+    assert.equal(withVat.vatSplitKnown, true);
+    assert.equal(withVat.sourceRef, "metro|pr-1|2026-12-02|125.00");
   }
 });
 
@@ -95,6 +103,7 @@ test("Ulazi po brojevima headers map Primka, Temelj and Ukupno without VAT split
     assert.equal(row.entryDate, "2026-12-03");
     assert.equal(row.vatAmount, 0);
     assert.equal(row.netAmount, 125.5);
+    assert.equal(row.grossAmount, 125.5);
     assert.equal(row.vatSplitKnown, false);
   }
   const withVat = normalizeEntry({

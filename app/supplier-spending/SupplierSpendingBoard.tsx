@@ -126,7 +126,7 @@ export function SupplierSpendingBoard({ initial, search }: { initial: SpendBundl
       <div className="spend-heading">
         <div>
           <h1 className="page-title">Potrošnja dobavljača</h1>
-          <p className="lead">Mjesečni pregled primki i računa iz Remarisa, po dobavljaču i po pojedinačnom dokumentu.</p>
+          <p className="lead">Mjesečni pregled primki i računa iz Remarisa. Remaris Ukupno je iznos bez PDV-a. PDV se može dopuniti po dokumentu.</p>
         </div>
         <div className="spend-heading-actions">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -162,11 +162,11 @@ export function SupplierSpendingBoard({ initial, search }: { initial: SpendBundl
       </form>
       <p className="lead">{periodLabel(period)}.{initial.lastImportedAt ? ` · zadnji uvoz ${new Date(initial.lastImportedAt).toLocaleString("hr-HR")}` : ""}</p>
       <div className="stats spend-kpis">
-        <div className="stat"><span>UKUPNA POTROŠNJA (BRUTO)</span><strong>{formatEur(initial.totals.grossTotal)}</strong><small>Konačni mjesečni iznos</small></div>
-        <div className="stat"><span>NETO / PDV</span><strong>{formatEur(initial.totals.netTotal)}</strong><small>PDV {formatEur(initial.totals.vatTotal)}</small></div>
+        <div className="stat"><span>UKUPNA POTROŠNJA (BEZ PDV-a)</span><strong>{formatEur(initial.totals.netTotal)}</strong><small>Remaris Ukupno, bez PDV-a</small></div>
+        <div className="stat"><span>PDV / S PDV-om</span><strong>{formatEur(initial.totals.vatTotal)}</strong><small>Bruto {formatEur(initial.totals.grossTotal)}</small></div>
         <div className="stat"><span>BROJ DOBAVLJAČA</span><strong>{initial.totals.supplierCount.toLocaleString("hr-HR")}</strong><small>U odabranom mjesecu</small></div>
         <div className="stat"><span>BROJ DOKUMENATA</span><strong>{initial.totals.entryCount.toLocaleString("hr-HR")}</strong><small>Primke i računi</small></div>
-        <div className="stat"><span>PROMJENA U ODNOSU NA PROŠLI MJESEC</span><strong>{formatPct(initial.totals.deltaPct)}</strong><small>Prethodni mjesec {formatEur(initial.totals.prevGrossTotal)}</small></div>
+        <div className="stat"><span>PROMJENA U ODNOSU NA PROŠLI MJESEC</span><strong>{formatPct(initial.totals.deltaPct)}</strong><small>Prethodni mjesec bez PDV-a {formatEur(initial.totals.prevGrossTotal)}</small></div>
       </div>
       <div className="spend-toggle" role="tablist" aria-label="Prikaz potrošnje">
         <button className={view === "grouped" ? "active" : undefined} type="button" onClick={() => setView("grouped")}>Po dobavljačima</button>
@@ -184,9 +184,9 @@ export function SupplierSpendingBoard({ initial, search }: { initial: SpendBundl
               <tr>
                 <th>Dobavljač</th>
                 <th>Dokumenti</th>
-                <th>Neto</th>
+                <th>Neto (bez PDV-a)</th>
                 <th>PDV</th>
-                <th>Konačni mjesečni iznos (Bruto)</th>
+                <th>Bruto (s PDV-om)</th>
                 <th>Udio</th>
                 <th>Promjena</th>
               </tr>
@@ -218,9 +218,9 @@ export function SupplierSpendingBoard({ initial, search }: { initial: SpendBundl
                 <th>Broj dokumenta</th>
                 <th>Tip</th>
                 <th>Skladište</th>
-                <th>Neto</th>
+                <th>Neto (bez PDV-a)</th>
                 <th>PDV</th>
-                <th>Bruto</th>
+                <th>Bruto (s PDV-om)</th>
                 <th></th>
               </tr>
             </thead>
@@ -282,9 +282,9 @@ export function SupplierSpendingBoard({ initial, search }: { initial: SpendBundl
                   </label>
                   <label>Skladište <span className="optional">nije obavezno</span><input name="warehouseGroup" /></label>
                   <div className="spend-money-grid">
-                    <label>Neto (€)<input name="netAmount" inputMode="decimal" /></label>
+                    <label>Neto bez PDV-a (€)<input name="netAmount" inputMode="decimal" required /></label>
                     <label>PDV (€)<input name="vatAmount" inputMode="decimal" /></label>
-                    <label>Bruto (€)<input name="grossAmount" inputMode="decimal" required /></label>
+                    <label>Bruto s PDV-om (€)<input name="grossAmount" inputMode="decimal" /></label>
                   </div>
                   <label>Napomena<textarea name="notes" rows={2} /></label>
                   <div className="hours-modal-actions">

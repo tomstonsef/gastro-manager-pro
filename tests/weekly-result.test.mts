@@ -133,10 +133,11 @@ test("net basis helpers estimate purchase VAT and deduct recoverable fixed-cost 
   assert.equal(parseBasis("gross"), "gross");
   assert.equal(basisLabel("net"), "bez PDV-a");
   assert.equal(basisLabel("gross"), "s PDV-om");
-  const estimated = purchaseAmounts({ gross: 113, net: 113, vat: 0, vatSplitKnown: false, ratePct: 13 });
+  const estimated = purchaseAmounts({ gross: 100, net: 100, vat: 0, vatSplitKnown: false, ratePct: 13 });
   assert.equal(estimated.estimated, true);
   assert.equal(estimated.net, 100);
   assert.equal(estimated.vat, 13);
+  assert.equal(estimated.gross, 113);
   const real = purchaseAmounts({ gross: 113, net: 100, vat: 13, vatSplitKnown: true, ratePct: 25 });
   assert.equal(real.estimated, false);
   assert.equal(real.net, 100);
@@ -166,6 +167,10 @@ test("manual SQL and nav label exist for the weekly result module", () => {
   assert.match(netSql, /purchaseVatRatePct/);
   assert.match(netSql, /vatSplitKnown/);
   assert.match(netSql, /vatDeductible/);
+  assert.match(netSql, /Do not rewrite RemarisSupplierSpend amounts/);
+  const spending = readFileSync(new URL("../app/supplier-spending/SupplierSpendingBoard.tsx", import.meta.url), "utf8");
+  assert.match(spending, /BEZ PDV-a/);
+  assert.match(spending, /Neto \(bez PDV-a\)/);
   assert.match(netSql, new RegExp(netChecksum));
   const board = readFileSync(new URL("../app/weekly-result/WeeklyResultBoard.tsx", import.meta.url), "utf8");
   assert.match(board, /bez PDV-a/);

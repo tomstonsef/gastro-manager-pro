@@ -412,7 +412,7 @@ export function WeeklyResultBoard({ bundle, tab }: { bundle: WeeklyResultBundle;
             <label>Procijenjena stopa PDV-a na nabavu (%)
               <input name="purchaseVatRatePct" defaultValue={bundle.purchaseVatRateDerived ? "" : String(bundle.purchaseVatRatePct)} placeholder={String(bundle.purchaseVatRatePct)} />
             </label>
-            <p className="lead">{bundle.purchaseVatRateDerived ? `Stopa nije ručno postavljena. Koristi se izvedena stopa ${bundle.purchaseVatRatePct} % iz Remaris prodaje.` : `Ručna stopa ${bundle.purchaseVatRatePct} %.`} Procjena se koristi samo dok dokument nema stvarni neto i PDV.</p>
+            <p className="lead">{bundle.purchaseVatRateDerived ? `Stopa nije ručno postavljena. Koristi se izvedena stopa ${bundle.purchaseVatRatePct} % iz Remaris prodaje.` : `Ručna stopa ${bundle.purchaseVatRatePct} %.`} Procjena vrijedi samo za bruto prikaz nabave dok dokument nema stvarni PDV. Na neto osnovi nabava je Remaris Ukupno, bez procjene.</p>
             <p className="lead">Zadano je uključeno: Wolt narudžbe već ulaze u Remaris kasu na ZAP Gripe. Wolt bruto prodaja iz obračuna se tada ne zbraja ponovno. Wolt provizija i naknade i dalje ulaze u rashod. Udio Wolt prodaje računa se iz Remaris načina plaćanja Wolt.</p>
             {bundle.canWrite ? <button className="primary" type="submit" disabled={busy}>Spremi postavke</button> : <p className="lead">Postavke mijenjaju vlasnik i administrator.</p>}
           </form>
@@ -438,7 +438,7 @@ export function WeeklyResultBoard({ bundle, tab }: { bundle: WeeklyResultBundle;
           <h3>Uvoz Remaris prometa</h3>
           <p className="lead">Vlasnik ili administrator šalje POST /api/remaris/daily-sales/import. Redak: date, objectName, register, paymentType, receiptCount, net, vat, pnp, gross. Ponovljeni uvoz istog ključa ažurira iznose.</p>
           <h3>Uvoz nabave</h3>
-          <p className="lead">Ulazi po brojevima: POST /api/supplier-spending/import. Pošaljite grossAmount i, kad postoje, netAmount i vatAmount. Ponovljeni uvoz istog sourceRef ažurira neto i PDV bez novog retka. Bez PDV raskida tjedni rezultat procjenjuje neto i označava procjena.</p>
+          <p className="lead">Ulazi po brojevima: POST /api/supplier-spending/import. Remaris Ukupno je neto bez PDV-a. Pošaljite netAmount ili grossAmount kao neto, i vatAmount kad je PDV poznat. Tada je grossAmount = netAmount + vatAmount. Ponovljeni uvoz istog sourceRef ažurira PDV bez novog retka.</p>
           <h3>Pravila</h3>
           <ul className="weekly-rules">{bundle.rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
         </>

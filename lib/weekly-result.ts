@@ -545,8 +545,9 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
       });
       const spend = basis === "net" ? amounts.net : amounts.gross;
       day.supplierSpend = roundMoney(day.supplierSpend + spend);
-      day.inputVat = roundMoney(day.inputVat + amounts.vat);
-      day.purchaseEstimated = day.purchaseEstimated || amounts.estimated;
+      const inputVat = amounts.estimated && basis === "net" ? 0 : amounts.vat;
+      day.inputVat = roundMoney(day.inputVat + inputVat);
+      day.purchaseEstimated = day.purchaseEstimated || (basis === "gross" && amounts.estimated);
       day.hasSupplierSpend = true;
       spendDays.add(date);
       supplierRows.push({ date, supplierName: row.supplierName, net: amounts.net, vat: amounts.vat, gross: amounts.gross, estimated: amounts.estimated });

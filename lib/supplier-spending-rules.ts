@@ -31,7 +31,8 @@ export type SpendEntryInput = {
   warehouseGroup?: string | null;
   netAmount?: number | null;
   vatAmount?: number | null;
-  grossAmount: number;
+  /** Remaris Ukupno is net (bez PDV-a). Kept for older payloads; treated as net when netAmount is omitted. */
+  grossAmount?: number | null;
   notes?: string | null;
   sourceRef?: string | null;
 };
@@ -185,31 +186,38 @@ export function buildSourceRef(input: {
   supplierName: string;
   documentNumber: string;
   entryDate: string;
-  grossAmount: number;
+  grossAmount?: number;
+  netAmount?: number;
 }): string {
   const supplier = supplierMatchKey(input.supplierName);
   const doc = input.documentNumber.trim().toLocaleLowerCase("hr-HR");
-  const gross = roundMoney(input.grossAmount).toFixed(2);
-  return `${supplier}|${doc}|${input.entryDate}|${gross}`.slice(0, 240);
+  const net = roundMoney(input.netAmount ?? input.grossAmount ?? 0).toFixed(2);
+  return `${supplier}|${doc}|${input.entryDate}|${net}`.slice(0, 240);
 }
 
 export function completeAmounts(input: {
   netAmount?: number | null;
   vatAmount?: number | null;
-  grossAmount: number;
-}): { netAmount: number; vatAmount: number; grossAmount: number } {
-  const grossAmount = roundMoney(input.grossAmount);
-  let netAmount = input.netAmount === null || input.netAmount === undefined ? null : roundMoney(input.netAmount);
-  let vatAmount = input.vatAmount === null || input.vatAmount === undefined ? null : roundMoney(input.vatAmount);
-  if (netAmount === null && vatAmount === null) {
-    netAmount = grossAmount;
-    vatAmount = 0;
-  } else if (netAmount === null && vatAmount !== null) {
-    netAmount = roundMoney(grossAmount - vatAmount);
-  } else if (vatAmount === null && netAmount !== null) {
-    vatAmount = roundMoney(grossAmount - netAmount);
+  grossAmount?: number | null;
+}): { netAmount: number; vatAmount: number; grossAmount: number; vatSplitKnown: boolean } {
+  const netParsed = input.netAmount === null || input.netAmount === undefined ? null : roundMoney(input.netAmount);
+  const vatParsed = input.vatAmount === null || input.vatAmount === undefined ? null : roundMoney(input.vatAmount);
+  const grossParsed = input.grossAmount === null || input.grossAmount === undefined ? null : roundMoney(input.grossAmount);
+  // Remaris Ukupno is net. A lone grossAmount/Ukupno is the net amount, not a VAT-inclusive total.
+  const netAmount = netParsed ?? grossParsed;
+  if (netAmount === null) return { netAmount: 0, vatAmount: 0, grossAmount: 0, vatSplitKnown: false };
+  if (vatParsed !== null) {
+    return { netAmount, vatAmount: vatParsed, grossAmount: roundMoney(netAmount + vatParsed), vatSplitKnown: true };
   }
-  return { netAmount: netAmount ?? grossAmount, vatAmount: vatAmount ?? 0, grossAmount };
+  if (grossParsed !== null && netParsed !== null && grossParsed !== netParsed) {
+    return {
+      netAmount: netParsed,
+      vatAmount: roundMoney(grossParsed - netParsed),
+      grossAmount: grossParsed,
+      vatSplitKnown: true,
+    };
+  }
+  return { netAmount, vatAmount: 0, grossAmount: netAmount, vatSplitKnown: false };
 }
 
 export function normalizeEntry(raw: SpendEntryInput, fallbackDate?: string): ParsedSpendRow | { error: string } {
@@ -219,14 +227,19 @@ export function normalizeEntry(raw: SpendEntryInput, fallbackDate?: string): Par
   if (!documentNumber) return { error: "Broj dokumenta je obavezan." };
   const entryDate = parseSpendDate(raw.entryDate) ?? (fallbackDate && parseSpendDate(fallbackDate)) ?? null;
   if (!entryDate) return { error: `Datum dokumenta nije ispravan (${documentNumber}).` };
-  const grossAmount = parseSpendMoney(raw.grossAmount);
-  if (grossAmount === null) return { error: `Bruto iznos nije ispravan (${documentNumber}).` };
+  const grossAmount = raw.grossAmount === null || raw.grossAmount === undefined || raw.grossAmount === ("" as unknown)
+    ? null
+    : parseSpendMoney(raw.grossAmount);
   const netParsed = raw.netAmount === null || raw.netAmount === undefined || raw.netAmount === ("" as unknown)
     ? null
     : parseSpendMoney(raw.netAmount);
   const vatParsed = raw.vatAmount === null || raw.vatAmount === undefined || raw.vatAmount === ("" as unknown)
     ? null
     : parseSpendMoney(raw.vatAmount);
+  if (raw.grossAmount !== null && raw.grossAmount !== undefined && String(raw.grossAmount) !== "" && grossAmount === null) {
+    return { error: `Iznos nije ispravan (${documentNumber}).` };
+  }
+  if (netParsed === null && grossAmount === null) return { error: `Nedostaje neto iznos (${documentNumber}).` };
   if (raw.netAmount !== null && raw.netAmount !== undefined && String(raw.netAmount) !== "" && netParsed === null) {
     return { error: `Neto iznos nije ispravan (${documentNumber}).` };
   }
@@ -238,7 +251,7 @@ export function normalizeEntry(raw: SpendEntryInput, fallbackDate?: string): Par
   const warehouseGroup = raw.warehouseGroup ? String(raw.warehouseGroup).trim() || null : null;
   const notes = raw.notes ? String(raw.notes).trim() || null : null;
   const sourceRef = raw.sourceRef?.trim()
-    || buildSourceRef({ supplierName, documentNumber, entryDate, grossAmount: amounts.grossAmount });
+    || buildSourceRef({ supplierName, documentNumber, entryDate, netAmount: amounts.netAmount });
   return {
     supplierName,
     entryDate,
@@ -248,7 +261,7 @@ export function normalizeEntry(raw: SpendEntryInput, fallbackDate?: string): Par
     netAmount: amounts.netAmount,
     vatAmount: amounts.vatAmount,
     grossAmount: amounts.grossAmount,
-    vatSplitKnown: netParsed !== null || vatParsed !== null,
+    vatSplitKnown: amounts.vatSplitKnown,
     notes: notes ? notes.slice(0, 500) : null,
     sourceRef: sourceRef.slice(0, 240),
   };
@@ -322,8 +335,8 @@ export function rowsToSpendEntries(rows: string[][]): { entries: SpendEntryInput
     const grossAmount = parseSpendMoney(grossRaw);
     const netAmount = netRaw === undefined || netRaw === "" ? null : parseSpendMoney(netRaw);
     const vatAmount = vatRaw === undefined || vatRaw === "" ? null : parseSpendMoney(vatRaw);
-    const resolvedGross = grossAmount ?? (netAmount !== null && vatAmount !== null ? roundMoney(netAmount + vatAmount) : netAmount);
-    if (resolvedGross === null) continue;
+    const resolvedNet = netAmount ?? grossAmount;
+    if (resolvedNet === null) continue;
     const extraNotes = [
       headers.temelj !== undefined ? String(row[headers.temelj] ?? "").trim() : "",
       headers.paymentMethod !== undefined ? String(row[headers.paymentMethod] ?? "").trim() : "",
@@ -336,9 +349,9 @@ export function rowsToSpendEntries(rows: string[][]): { entries: SpendEntryInput
       documentNumber: headers.documentNumber !== undefined ? String(row[headers.documentNumber] ?? "").trim() || `RED-${i}` : `RED-${i}`,
       documentType: headers.documentType !== undefined ? String(row[headers.documentType] ?? "") : "PRIMKA",
       warehouseGroup: headers.warehouseGroup !== undefined ? String(row[headers.warehouseGroup] ?? "") : null,
-      netAmount,
+      netAmount: resolvedNet,
       vatAmount,
-      grossAmount: resolvedGross,
+      grossAmount: vatAmount !== null ? roundMoney(resolvedNet + vatAmount) : resolvedNet,
       notes: notesRaw || extraNotes.join(" · ") || null,
       sourceRef: headers.sourceRef !== undefined ? String(row[headers.sourceRef] ?? "") : null,
     });

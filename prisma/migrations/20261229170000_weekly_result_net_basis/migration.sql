@@ -1,5 +1,7 @@
 -- Weekly result net basis: purchase VAT split flag, company estimated purchase VAT rate, fixed-cost VAT deductibility.
 -- Additive. Safe before deploy.
+-- Do not rewrite RemarisSupplierSpend amounts. Existing grossAmount/netAmount values from Remaris Ukupno are NET (bez PDV-a).
+-- vatSplitKnown stays false until a real vatAmount is imported.
 
 ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "purchaseVatRatePct" DECIMAL(5,2);
 

@@ -126,7 +126,7 @@ export async function loadSupplierSpending(
   const prevBySupplier = new Map<string, number>();
   for (const entry of prevEntries) {
     const key = supplierMatchKey(entry.supplierName);
-    prevBySupplier.set(key, roundMoney((prevBySupplier.get(key) ?? 0) + entry.grossAmount));
+    prevBySupplier.set(key, roundMoney((prevBySupplier.get(key) ?? 0) + entry.netAmount));
   }
   const grouped = new Map<string, SpendSupplierView>();
   for (const entry of entries) {
@@ -151,16 +151,17 @@ export async function loadSupplierSpending(
     current.entries.push(entry);
     grouped.set(key, current);
   }
+  const netTotal = roundMoney(entries.reduce((sum, entry) => sum + entry.netAmount, 0));
   const grossTotal = roundMoney(entries.reduce((sum, entry) => sum + entry.grossAmount, 0));
   const suppliers = [...grouped.values()]
     .map((supplier) => ({
       ...supplier,
-      sharePct: sharePct(supplier.grossTotal, grossTotal),
-      deltaPct: deltaPct(supplier.grossTotal, supplier.prevGrossTotal),
+      sharePct: sharePct(supplier.netTotal, netTotal),
+      deltaPct: deltaPct(supplier.netTotal, supplier.prevGrossTotal),
       entries: supplier.entries.sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.documentNumber.localeCompare(a.documentNumber)),
     }))
-    .sort((a, b) => b.grossTotal - a.grossTotal || a.supplierName.localeCompare(b.supplierName, "hr"));
-  const prevGrossTotal = roundMoney(prevEntries.reduce((sum, entry) => sum + entry.grossAmount, 0));
+    .sort((a, b) => b.netTotal - a.netTotal || a.supplierName.localeCompare(b.supplierName, "hr"));
+  const prevGrossTotal = roundMoney(prevEntries.reduce((sum, entry) => sum + entry.netAmount, 0));
   const lastImportedAt = rows.reduce<Date | null>((latest, row) => {
     if (!latest || row.importedAt > latest) return row.importedAt;
     return latest;
@@ -178,7 +179,7 @@ export async function loadSupplierSpending(
       vatTotal: roundMoney(entries.reduce((sum, entry) => sum + entry.vatAmount, 0)),
       grossTotal,
       prevGrossTotal,
-      deltaPct: deltaPct(grossTotal, prevGrossTotal),
+      deltaPct: deltaPct(netTotal, prevGrossTotal),
     },
     suppliers,
     availableMonths,
@@ -276,9 +277,19 @@ export async function importSupplierSpending(
           },
         },
         select: { id: true, vatSplitKnown: true, grossAmount: true, netAmount: true, vatAmount: true },
+      }) ?? await tx.remarisSupplierSpend.findFirst({
+        where: {
+          companyId: actor.companyId,
+          year: input.year,
+          month: input.month,
+          documentNumber: row.documentNumber,
+          supplierName: row.supplierName,
+          entryDate: isoToUtcDate(row.entryDate),
+        },
+        select: { id: true, vatSplitKnown: true, grossAmount: true, netAmount: true, vatAmount: true },
       });
       if (existing) {
-        const keepKnownSplit = existing.vatSplitKnown && !row.vatSplitKnown && Number(existing.grossAmount) === row.grossAmount;
+        const keepKnownSplit = existing.vatSplitKnown && !row.vatSplitKnown && Number(existing.netAmount) === row.netAmount;
         await tx.remarisSupplierSpend.update({
           where: { id: existing.id },
           data: {
@@ -290,7 +301,7 @@ export async function importSupplierSpending(
             warehouseGroup: row.warehouseGroup,
             netAmount: money(keepKnownSplit ? Number(existing.netAmount) : row.netAmount),
             vatAmount: money(keepKnownSplit ? Number(existing.vatAmount) : row.vatAmount),
-            grossAmount: money(row.grossAmount),
+            grossAmount: money(keepKnownSplit ? Number(existing.grossAmount) : row.grossAmount),
             vatSplitKnown: keepKnownSplit ? true : row.vatSplitKnown,
             notes: row.notes,
             source,
@@ -419,9 +430,9 @@ export async function exportSupplierSpending(actor: CurrentUser, period: SpendPe
   const summary: (string | number)[][] = [[
     "Dobavljač",
     "Broj dokumenata",
-    "Neto (€)",
+    "Neto bez PDV-a (€)",
     "PDV (€)",
-    "Ukupno bruto (€)",
+    "Bruto s PDV-om (€)",
     "Udio (%)",
     "Prethodni mjesec (€)",
     "Promjena (%)",
@@ -454,9 +465,9 @@ export async function exportSupplierSpending(actor: CurrentUser, period: SpendPe
     "Broj dokumenta",
     "Tip",
     "Skladište",
-    "Neto (€)",
+    "Neto bez PDV-a (€)",
     "PDV (€)",
-    "Bruto (€)",
+    "Bruto s PDV-om (€)",
     "Napomena",
   ]];
   const flat = bundle.suppliers.flatMap((supplier) => supplier.entries)

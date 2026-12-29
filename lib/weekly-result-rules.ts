@@ -88,11 +88,13 @@ export function purchaseAmounts(input: {
   vatSplitKnown: boolean;
   ratePct: number;
 }): { net: number; vat: number; gross: number; estimated: boolean } {
+  const net = roundMoney(input.net);
   if (input.vatSplitKnown) {
-    return { net: roundMoney(input.net), vat: roundMoney(input.vat), gross: roundMoney(input.gross), estimated: false };
+    const vat = roundMoney(input.vat);
+    return { net, vat, gross: roundMoney(input.gross || net + vat), estimated: false };
   }
-  const estimated = estimateNetFromGross(input.gross, input.ratePct);
-  return { net: estimated.net, vat: estimated.vat, gross: roundMoney(input.gross), estimated: true };
+  const vat = roundMoney(net * (Number.isFinite(input.ratePct) ? input.ratePct : DEFAULT_PURCHASE_VAT_FALLBACK_PCT) / 100);
+  return { net, vat, gross: roundMoney(net + vat), estimated: true };
 }
 
 export function fixedCostBasisAmount(input: {
@@ -125,7 +127,7 @@ export const DOUBLE_COUNT_RULES = [
   "Financije PRIHOD_KASA: ulazi samo na dane bez Remaris prometa.",
   "Financije PRIHOD_WOLT: ulazi samo na dane bez Wolt obračuna i samo kad Wolt nije već u Remarisu.",
   "Financije PRIHOD_OSTALO: uvijek ulazi u ostali prihod.",
-  "Nabava neto: stvarni netAmount kad je PDV poznat. Inače procjena iz bruta i stope „Procijenjena stopa PDV-a na nabavu”, označena kao procjena. Stvarni neto/PDV zamjenjuje procjenu. Financije DOBAVLJACI ulaze samo na dane bez Remaris nabave.",
+  "Nabava: Remaris Ukupno je neto (bez PDV-a). netAmount je mjerodavan. Na neto osnovi nabava je netAmount, bez procjene. Na bruto osnovi dokument bez PDV-a dobiva procijenjeni PDV i oznaku procjena. Stvarni vatAmount zamjenjuje procjenu. Financije DOBAVLJACI ulaze samo na dane bez Remaris nabave.",
   "Plaće: ručni bruto II za mjesec ima prednost; zatim financije PLACE; zatim zbroj ugovorenih plaća aktivnih zaposlenika. Financije PLACE se ne zbrajaju drugi put kad je izvor PLACE ili ručni unos.",
   "Fiksni troškovi: iznos je bruto. Na neto osnovi, ako je PDV unesen i „PDV se može odbiti”, trošak je bruto − PDV. Financije NAJAM se preskaču ako postoji fiksni NAJAM koji pokriva taj dan. Financije REZIJE se preskaču ako postoji bilo koji fiksni režijski trošak koji pokriva taj dan.",
   "Stari dnevni Wolt unosi (WoltEntry) se ne koriste, da se ne duplicira obračun WoltSettlementPeriod.",
