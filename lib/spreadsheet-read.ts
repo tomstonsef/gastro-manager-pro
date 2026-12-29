@@ -78,10 +78,10 @@ function parseSheet(xml: string, shared: string[]): SheetRows {
   const rowMatches = xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g);
   for (const rowMatch of rowMatches) {
     const cells: string[] = [];
-    const cellMatches = rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>|<c\b([^>]*)\/>/g);
+    const cellMatches = rowMatch[1].matchAll(/<c\b([^>]*?)\/>|<c\b([^>]*)>([\s\S]*?)<\/c>/g);
     for (const cellMatch of cellMatches) {
-      const attrs = cellMatch[1] ?? cellMatch[3] ?? "";
-      const body = cellMatch[2] ?? "";
+      const attrs = cellMatch[1] ?? cellMatch[2] ?? "";
+      const body = cellMatch[3] ?? "";
       const ref = attrs.match(/\br="([A-Z]+[0-9]+)"/)?.[1];
       const type = attrs.match(/\bt="([^"]+)"/)?.[1] ?? "";
       const index = ref ? colIndex(ref) : cells.length;
@@ -104,14 +104,74 @@ function parseSheet(xml: string, shared: string[]): SheetRows {
   return rows;
 }
 
+function xlsxSharedStrings(files: Map<string, Buffer>): string[] {
+  const sharedXml = files.get("xl/sharedStrings.xml")?.toString("utf8") ?? "";
+  return sharedXml ? parseSharedStrings(sharedXml) : [];
+}
+
+function workbookSheetTargets(files: Map<string, Buffer>): { name: string; path: string }[] {
+  const workbook = files.get("xl/workbook.xml")?.toString("utf8") ?? "";
+  const rels = files.get("xl/_rels/workbook.xml.rels")?.toString("utf8") ?? "";
+  const relMap = new Map<string, string>();
+  for (const match of rels.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
+    const attrs = match[1] ?? "";
+    const id = attrs.match(/\bId="([^"]+)"/)?.[1];
+    const target = attrs.match(/\bTarget="([^"]+)"/)?.[1];
+    if (id && target) relMap.set(id, target.replace(/^\//, "").replace(/^xl\//, "xl/"));
+  }
+  const sheets: { name: string; path: string }[] = [];
+  for (const match of workbook.matchAll(/<sheet\b([^>]*)\/?>/g)) {
+    const attrs = match[1] ?? "";
+    const name = xmlDecode(attrs.match(/\bname="([^"]+)"/)?.[1] ?? "");
+    const rid = attrs.match(/\br:id="([^"]+)"/)?.[1] ?? attrs.match(/\brelationshipId="([^"]+)"/)?.[1];
+    const target = rid ? relMap.get(rid) : undefined;
+    if (!name || !target) continue;
+    const path = target.startsWith("xl/") ? target : `xl/${target.replace(/^\.\//, "")}`;
+    sheets.push({ name, path });
+  }
+  return sheets;
+}
+
+export function listXlsxSheetNames(buf: Buffer): string[] {
+  return workbookSheetTargets(unzipXlsx(buf)).map((sheet) => sheet.name);
+}
+
+export function readXlsxSheetByName(buf: Buffer, wanted: string): SheetRows | null {
+  const files = unzipXlsx(buf);
+  const shared = xlsxSharedStrings(files);
+  const needle = wanted.trim().toLocaleLowerCase("hr-HR");
+  const sheet = workbookSheetTargets(files).find((item) => item.name.trim().toLocaleLowerCase("hr-HR") === needle);
+  if (!sheet) return null;
+  const xml = files.get(sheet.path)?.toString("utf8");
+  if (!xml) return null;
+  return parseSheet(xml, shared);
+}
+
 export function readXlsxRows(buf: Buffer): SheetRows {
   const files = unzipXlsx(buf);
-  const sharedXml = files.get("xl/sharedStrings.xml")?.toString("utf8") ?? "";
-  const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
+  const shared = xlsxSharedStrings(files);
   const sheetName = [...files.keys()].find((name) => /^xl\/worksheets\/sheet1\.xml$/i.test(name))
     ?? [...files.keys()].find((name) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name));
   if (!sheetName) throw new Error("XLSX nema radni list.");
   return parseSheet(files.get(sheetName)!.toString("utf8"), shared);
+}
+
+export function readXlsxBestSheet(buf: Buffer, preferredNames: string[], headerNeedles: string[]): SheetRows {
+  for (const name of preferredNames) {
+    const rows = readXlsxSheetByName(buf, name);
+    if (rows && rows.length > 0) return rows;
+  }
+  const files = unzipXlsx(buf);
+  const shared = xlsxSharedStrings(files);
+  const needles = headerNeedles.map((item) => item.toLocaleLowerCase("hr-HR"));
+  for (const sheet of workbookSheetTargets(files)) {
+    const xml = files.get(sheet.path)?.toString("utf8");
+    if (!xml) continue;
+    const rows = parseSheet(xml, shared);
+    const header = (rows[0] ?? []).map((cell) => cell.toLocaleLowerCase("hr-HR")).join(" ");
+    if (needles.every((needle) => header.includes(needle))) return rows;
+  }
+  return readXlsxRows(buf);
 }
 
 function detectDelimiter(text: string): string {

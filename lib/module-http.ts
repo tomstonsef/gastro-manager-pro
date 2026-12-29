@@ -7,11 +7,12 @@ import { LeaveError } from "@/lib/leave";
 import { SupplierSpendingError } from "@/lib/supplier-spending";
 import { WeeklyResultError } from "@/lib/weekly-result";
 import { WoltFinanceError } from "@/lib/wolt-finance";
+import { FoodCostError } from "@/lib/food-cost";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function moduleFailure(scope: string, error: unknown) {
-  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError || error instanceof SupplierSpendingError || error instanceof WoltFinanceError || error instanceof WeeklyResultError) {
+  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError || error instanceof SupplierSpendingError || error instanceof WoltFinanceError || error instanceof WeeklyResultError || error instanceof FoodCostError) {
     const status = /nije pronađen|nije pronađena/.test(error.message)
       ? 404
       : /ovlast|opsegu|Povijesne/.test(error.message)

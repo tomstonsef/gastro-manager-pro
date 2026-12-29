@@ -83,6 +83,14 @@ export function canManageSupplierSpending(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
 }
 
+export function canManageFoodCost(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canImportItemSales(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN";
+}
+
 export function canAssignRole(actor: UserRole, target: UserRole): boolean {
   if (actor === "OWNER") return true;
   if (actor === "ADMIN") return target !== "OWNER";

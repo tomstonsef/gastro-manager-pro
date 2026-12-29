@@ -92,6 +92,10 @@ Fizičke lokacije su u tablici `Location`. Vlasnik može imati i drugu lokaciju,
 
 Stranica `/weekly-result` prikazuje tjednu dobit i gubitak po ISO tjednima (ponedjeljak–nedjelja, Europe/Zagreb) za 2026. i ostale godine. Vlasnik, administrator i voditelj vide pregled. Uvoz Remaris prometa radi `POST /api/remaris/daily-sales/import` samo za vlasnika i administratora. Wolt narudžbe su već u Remaris kasi, pa je zastavica „Wolt prodaja je već u Remaris prometu” zadano uključena: Wolt prodaja se ne zbraja ponovno, a udio Wolta čita se iz načina plaćanja Wolt. Remaris lokali `ZAP Kitchen & Bar` i `ZAP Gripe` mapiraju se na objekte u postavkama. Nabava iz izvještaja Ulazi po brojevima ide postojećim `POST /api/supplier-spending/import` po dokumentu i datumu. Ručni SQL je `prisma/manual/20261229160000_weekly_result.sql`. Zadani prikaz je neto, bez PDV-a. Ručni SQL za neto osnovu je `prisma/manual/20261229170000_weekly_result_net_basis.sql`.
 
+## Recepture, food cost i cijene dobavljača
+
+Faza 1 dodaje `/recipes`, `/item-sales`, `/food-cost` i `/supplier-prices`. Iznosi su neto, bez PDV-a. Vlasnik, administrator i voditelj vide module. Uvoz prodaje artikala radi `POST /api/remaris/item-sales/import` samo za vlasnika i administratora: JSON `rows` ili Excel list `Podaci o stavkama računa`. Stavke se zbrajaju po danu, lokalu, šifri i načinu plaćanja. Neto je `Ukupno neto`, bruto je `Ukupno`. `PDV`, `PNP` i `Ukupno račun` ponavljaju cijeli račun i ne zbrajaju se. Remaris lokal `ZAP Gripe` mapira se na Pogon. Uvoz stavki primki radi `POST /api/purchase-lines/import`. Ručni SQL je `prisma/manual/20261229180000_phase1_food_cost.sql`. Aplikacija ne uvozi produkcijske datoteke sama.
+
 ## Wolt financije
 
 Stranica `/wolt/financije` prikazuje uvezene petodnevne obračune: bruto prodaju s PDV-om, proviziju, ostale naknade, neto isplatu, dokumente i narudžbe. Vlasnik, administrator i voditelj vide pregled. Uvoz radi `POST /api/wolt/finance/import` samo za vlasnika i administratora, u serijama do 8 razdoblja (preporuka 5) i tijela manjeg od 4 MB. Ponovljeni uvoz istog brenda i razdoblja zamjenjuje stavke, ispravke i narudžbe.

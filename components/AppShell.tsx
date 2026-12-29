@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Receipt, Settings, ShieldAlert, ShoppingCart, TrendingUp, Users, Wallet } from "lucide-react";
+import { Bike, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Percent, Receipt, Settings, ShieldAlert, ShoppingCart, Tags, TrendingUp, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canExportAccounting, canManageCompany, canManageEmployees, canManageFinance, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canManageCompany, canManageEmployees, canManageFinance, canManageFoodCost, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices";
   crumb: string;
   children: ReactNode;
 }) {
@@ -27,6 +27,7 @@ export function AppShell({
   const receipts = canManageSlinavci(user.role);
   const spending = canManageSupplierSpending(user.role);
   const weekly = canManageFinance(user.role);
+  const food = canManageFoodCost(user.role);
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -85,6 +86,22 @@ export function AppShell({
           <Link className={active === "spending" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/supplier-spending" aria-current={active === "spending" ? "page" : undefined}>
             <ShoppingCart size={18} /> Potrošnja dobavljača
           </Link>
+        ) : null}
+        {food ? (
+          <>
+            <Link className={active === "recipes" ? "nav-item active" : "nav-item"} href="/recipes" aria-current={active === "recipes" ? "page" : undefined}>
+              <BookOpen size={18} /> Recepture
+            </Link>
+            <Link className={active === "sales" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/item-sales" aria-current={active === "sales" ? "page" : undefined}>
+              <Tags size={18} /> Prodaja artikala
+            </Link>
+            <Link className={active === "foodcost" ? "nav-item active" : "nav-item"} href="/food-cost" aria-current={active === "foodcost" ? "page" : undefined}>
+              <Percent size={18} /> Food cost
+            </Link>
+            <Link className={active === "prices" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/supplier-prices" aria-current={active === "prices" ? "page" : undefined}>
+              <Tags size={18} /> Cijene dobavljača
+            </Link>
+          </>
         ) : null}
         <Link className={active === "haccp" ? "nav-item active" : "nav-item"} href="/haccp" aria-current={active === "haccp" ? "page" : undefined}>
           <ClipboardCheck size={18} /> HACCP
@@ -152,6 +169,10 @@ export function AppShell({
           <Link href="/primke">Primke</Link>
           {receipts ? <Link href="/primke?tab=slinavci">Računi</Link> : null}
           {spending ? <Link href="/supplier-spending">Potrošnja</Link> : null}
+          {food ? <Link href="/recipes">Recepture</Link> : null}
+          {food ? <Link href="/item-sales">Artikli</Link> : null}
+          {food ? <Link href="/food-cost">Food cost</Link> : null}
+          {food ? <Link href="/supplier-prices">Cijene</Link> : null}
           <Link href="/haccp">HACCP</Link>
           <Link href="/compliance">Rokovi</Link>
           <Link href="/finance">Financije</Link>

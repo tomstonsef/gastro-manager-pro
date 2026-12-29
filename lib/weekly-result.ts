@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { FINANCE_CATEGORY_LABELS } from "@/lib/finance-rules";
+import { loadWeeklyFoodCostCards } from "@/lib/food-cost";
 import { canManageCompany, canManageFinance } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { buildXlsx } from "@/lib/xlsx";
@@ -888,6 +889,15 @@ export async function loadWeeklyResult(
       locationName: row.location.name,
     })),
     rules: DOUBLE_COUNT_RULES,
+    foodCost: await loadWeeklyFoodCostCards(actor, { from: selected.from, to: selected.to, locationId }).then((report) => report ? {
+      theoreticalCost: report.theoreticalCost,
+      actualCost: report.actualCost,
+      varianceEur: report.varianceEur,
+      theoreticalPct: report.theoreticalPct,
+      actualPct: report.actualPct,
+      variancePp: report.variancePp,
+      salesNet: report.salesNet,
+    } : null),
   };
 }
 

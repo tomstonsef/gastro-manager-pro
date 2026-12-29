@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { saveFoodCostSettings } from "@/lib/food-cost";
+import { FOOD_COST_UNAUTH } from "@/lib/food-cost-rules";
+import { moduleFailure, NO_STORE } from "@/lib/module-http";
+import { isSameOrigin } from "@/lib/origin";
+import { canManageCompany } from "@/lib/permissions";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: "Zahtjev nije prihvaćen." }, { status: 403, headers: NO_STORE });
+  try {
+    const actor = await getCurrentUser();
+    if (!actor) return NextResponse.json({ error: FOOD_COST_UNAUTH }, { status: 401, headers: NO_STORE });
+    if (!canManageCompany(actor.role)) return NextResponse.json({ error: "Postavke mijenjaju vlasnik i administrator." }, { status: 403, headers: NO_STORE });
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body) return NextResponse.json({ error: "JSON nije ispravan." }, { status: 400, headers: NO_STORE });
+    const settings = await saveFoodCostSettings(actor, body);
+    return NextResponse.json(settings, { headers: NO_STORE });
+  } catch (error) {
+    return moduleFailure("food-cost-settings", error);
+  }
+}
