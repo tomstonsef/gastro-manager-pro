@@ -263,6 +263,9 @@ const HEADER_ALIASES: Record<string, string[]> = {
   grossAmount: ["bruto", "gross", "ukupno", "iznos", "ukupno bruto", "grossamount", "bruto eur", "bruto (€)", "ukupno (€)"],
   notes: ["napomena", "notes", "biljeska", "bilješka", "opis"],
   sourceRef: ["sourceref", "kljuc", "ključ", "id"],
+  temelj: ["temelj", "osnova", "temelj dokumenta"],
+  paymentMethod: ["nacin placanja", "način plaćanja", "placanje", "plaćanje", "payment"],
+  rabat: ["rabat", "popust", "discount"],
 };
 
 function foldHeader(value: string): string {
@@ -319,6 +322,12 @@ export function rowsToSpendEntries(rows: string[][]): { entries: SpendEntryInput
     const vatAmount = vatRaw === undefined || vatRaw === "" ? null : parseSpendMoney(vatRaw);
     const resolvedGross = grossAmount ?? (netAmount !== null && vatAmount !== null ? roundMoney(netAmount + vatAmount) : netAmount);
     if (resolvedGross === null) continue;
+    const extraNotes = [
+      headers.temelj !== undefined ? String(row[headers.temelj] ?? "").trim() : "",
+      headers.paymentMethod !== undefined ? String(row[headers.paymentMethod] ?? "").trim() : "",
+      headers.rabat !== undefined && String(row[headers.rabat] ?? "").trim() ? `Rabat ${String(row[headers.rabat]).trim()}` : "",
+    ].filter(Boolean);
+    const notesRaw = headers.notes !== undefined ? String(row[headers.notes] ?? "").trim() : "";
     entries.push({
       supplierName,
       entryDate: headers.entryDate !== undefined ? String(row[headers.entryDate] ?? "") : "",
@@ -328,7 +337,7 @@ export function rowsToSpendEntries(rows: string[][]): { entries: SpendEntryInput
       netAmount,
       vatAmount,
       grossAmount: resolvedGross,
-      notes: headers.notes !== undefined ? String(row[headers.notes] ?? "") : null,
+      notes: notesRaw || extraNotes.join(" · ") || null,
       sourceRef: headers.sourceRef !== undefined ? String(row[headers.sourceRef] ?? "") : null,
     });
   }
