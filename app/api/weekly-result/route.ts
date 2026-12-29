@@ -22,9 +22,10 @@ export async function GET(request: Request) {
     const yearFromWeek = week && /^\d{4}-W\d{2}$/.test(week) ? Number(week.slice(0, 4)) : Number(today.slice(0, 4));
     const year = parseYearParam(url.searchParams.get("year"), yearFromWeek);
     const locationId = url.searchParams.get("location");
-    const bundle = await loadWeeklyResult(actor, { year, week, locationId, today });
+    const basis = url.searchParams.get("basis");
+    const bundle = await loadWeeklyResult(actor, { year, week, locationId, today, basis });
     if (week) {
-      return NextResponse.json({ year: bundle.year, week: bundle.selected, locationId: bundle.locationId }, { headers: NO_STORE });
+      return NextResponse.json({ year: bundle.year, basis: bundle.basis, week: bundle.selected, locationId: bundle.locationId }, { headers: NO_STORE });
     }
     return NextResponse.json(bundle, { headers: NO_STORE });
   } catch (error) {

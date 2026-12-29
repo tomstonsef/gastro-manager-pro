@@ -95,6 +95,21 @@ test("Ulazi po brojevima headers map Primka, Temelj and Ukupno without VAT split
     assert.equal(row.entryDate, "2026-12-03");
     assert.equal(row.vatAmount, 0);
     assert.equal(row.netAmount, 125.5);
+    assert.equal(row.vatSplitKnown, false);
+  }
+  const withVat = normalizeEntry({
+    supplierName: "Metro",
+    entryDate: "2026-12-03",
+    documentNumber: "PR-22",
+    grossAmount: 125.5,
+    netAmount: 100.4,
+    vatAmount: 25.1,
+  });
+  assert.equal("error" in withVat, false);
+  if (!("error" in withVat)) {
+    assert.equal(withVat.vatSplitKnown, true);
+    assert.equal(withVat.netAmount, 100.4);
+    assert.equal(withVat.vatAmount, 25.1);
   }
 });
 

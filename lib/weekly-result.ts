@@ -37,6 +37,15 @@ import {
   roundMoney,
   spreadEvenly,
   yearDateRange,
+  DEFAULT_PURCHASE_VAT_FALLBACK_PCT,
+  derivedSalesVatRatePct,
+  fixedCostBasisAmount,
+  parseBasis,
+  purchaseAmounts,
+  basisLabel,
+  basisTitle,
+  moneyHeader,
+  type ResultBasis,
   type DayBucket,
   type ExpandedDailySale,
   type FixedCostCategoryName,
@@ -263,6 +272,7 @@ export async function saveFixedCost(actor: CurrentUser, input: unknown, id?: str
     name: parsed.value.name,
     amount: parsed.value.amount,
     vatAmount: parsed.value.vatAmount,
+    vatDeductible: parsed.value.vatDeductible,
     frequency: parsed.value.frequency,
     validFrom: utcDate(parsed.value.validFrom),
     validTo: parsed.value.validTo ? utcDate(parsed.value.validTo) : null,
@@ -337,29 +347,40 @@ export async function deletePayrollOverride(actor: CurrentUser, id: string) {
   await writeAudit(actor, "DELETE", "PayrollMonthOverride", id, "Obrisan ručni trošak plaća");
 }
 
-export async function saveWeeklySettings(actor: CurrentUser, input: { woltSalesAlreadyInRemaris?: unknown }) {
+export async function saveWeeklySettings(actor: CurrentUser, input: { woltSalesAlreadyInRemaris?: unknown; purchaseVatRatePct?: unknown }) {
   assertWriter(actor);
   const flag = input.woltSalesAlreadyInRemaris === true || input.woltSalesAlreadyInRemaris === "true" || input.woltSalesAlreadyInRemaris === "on";
+  const rateProvided = Object.prototype.hasOwnProperty.call(input, "purchaseVatRatePct");
+  const rateRaw = input.purchaseVatRatePct;
+  const rate = rateRaw === null || rateRaw === undefined || rateRaw === "" ? null : parseMoney(rateRaw);
+  if (rateProvided && rateRaw !== null && rateRaw !== undefined && rateRaw !== "" && (rate === null || rate < 0 || rate > 100)) {
+    throw new WeeklyResultError("Procijenjena stopa PDV-a na nabavu nije ispravna.");
+  }
   await prisma.company.update({
     where: { id: actor.companyId },
-    data: { woltSalesAlreadyInRemaris: flag },
+    data: {
+      woltSalesAlreadyInRemaris: flag,
+      ...(rateProvided ? { purchaseVatRatePct: rate } : {}),
+    },
   });
   await writeAudit(actor, "UPDATE", "Company", actor.companyId, flag ? "Wolt prodaja označena kao već u Remaris prometu" : "Wolt prodaja više nije označena kao već u Remaris prometu");
-  return { woltSalesAlreadyInRemaris: flag };
+  return { woltSalesAlreadyInRemaris: flag, purchaseVatRatePct: rate };
 }
 
 type Loaded = {
   days: Map<string, DayBucket>;
   payrollMonths: { month: string; source: PayrollSource; label: string; amount: number }[];
-  remarisRows: { date: string; objectName: string; register: string; paymentType: string; receiptCount: number; gross: number; locationId: string | null }[];
-  woltRows: { brandName: string; periodFrom: string; periodTo: string; grossSales: number; commissionGross: number; otherFees: number; locationId: string | null }[];
-  supplierRows: { date: string; supplierName: string; gross: number }[];
+  remarisRows: { date: string; objectName: string; register: string; paymentType: string; receiptCount: number; net: number; vat: number; pnp: number; gross: number; locationId: string | null }[];
+  woltRows: { brandName: string; periodFrom: string; periodTo: string; grossSales: number; commissionNet: number; commissionGross: number; otherFeesNet: number; otherFees: number; invoiceVat: number; locationId: string | null }[];
+  supplierRows: { date: string; supplierName: string; net: number; vat: number; gross: number; estimated: boolean }[];
   financeRows: { date: string; kind: string; category: string; title: string; amount: number; included: boolean; reason: string; locationId: string }[];
   fixedRows: { name: string; category: string; amount: number; locationId: string | null }[];
   woltInRemaris: boolean;
+  purchaseVatRatePct: number;
+  purchaseVatRateDerived: boolean;
 };
 
-async function loadDays(actor: CurrentUser, year: number, locationId: string | null): Promise<Loaded> {
+async function loadDays(actor: CurrentUser, year: number, locationId: string | null, basis: ResultBasis): Promise<Loaded> {
   const range = yearDateRange(year);
   if (!range) throw new WeeklyResultError("Godina nije ispravna.");
   locationScope(actor, locationId);
@@ -367,7 +388,7 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
   const toExclusive = utcDate(inclusiveDays(range.to, range.to)[0] === range.to ? addDay(range.to) : range.to);
   const company = await prisma.company.findUnique({
     where: { id: actor.companyId },
-    select: { woltSalesAlreadyInRemaris: true },
+    select: { woltSalesAlreadyInRemaris: true, purchaseVatRatePct: true },
   });
   const woltInRemaris = company?.woltSalesAlreadyInRemaris ?? true;
   const [
@@ -388,7 +409,7 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
         periodFrom: { lte: utcDate(range.to) },
         periodTo: { gte: from },
       },
-      include: { brand: { select: { name: true } } },
+      include: { brand: { select: { name: true } }, corrections: true },
     }),
     prisma.remarisSupplierSpend.findMany({
       where: { companyId: actor.companyId, entryDate: { gte: from, lt: toExclusive } },
@@ -420,9 +441,14 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
     const day = days.get(date);
     if (!day) continue;
     const gross = decimal(row.grossAmount);
-    day.remarisRevenue = roundMoney(day.remarisRevenue + gross);
-    if (isWoltPayment(row.paymentType)) day.remarisWoltRevenue = roundMoney(day.remarisWoltRevenue + gross);
-    if (isGlovoPayment(row.paymentType)) day.remarisGlovoRevenue = roundMoney(day.remarisGlovoRevenue + gross);
+    const net = decimal(row.netAmount);
+    const vat = decimal(row.vatAmount);
+    const pnp = decimal(row.pnpAmount);
+    const revenue = basis === "net" ? net : gross;
+    day.remarisRevenue = roundMoney(day.remarisRevenue + revenue);
+    if (isWoltPayment(row.paymentType)) day.remarisWoltRevenue = roundMoney(day.remarisWoltRevenue + revenue);
+    if (isGlovoPayment(row.paymentType)) day.remarisGlovoRevenue = roundMoney(day.remarisGlovoRevenue + revenue);
+    day.outputVat = roundMoney(day.outputVat + vat);
     day.hasRemarisSales = true;
     remarisRows.push({
       date,
@@ -430,42 +456,65 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
       register: row.register,
       paymentType: row.paymentType,
       receiptCount: row.receiptCount,
+      net,
+      vat,
+      pnp,
       gross,
       locationId: row.locationId,
     });
   }
+
+  const salesVat = remarisRows.reduce((sum, row) => sum + row.vat, 0);
+  const salesNet = remarisRows.reduce((sum, row) => sum + row.net, 0);
+  const configuredRate = company?.purchaseVatRatePct === null || company?.purchaseVatRatePct === undefined
+    ? null
+    : decimal(company.purchaseVatRatePct);
+  const derivedRate = derivedSalesVatRatePct(salesVat, salesNet);
+  const purchaseVatRatePct = configuredRate ?? derivedRate ?? DEFAULT_PURCHASE_VAT_FALLBACK_PCT;
+  const purchaseVatRateDerived = configuredRate === null;
 
   const woltRows: Loaded["woltRows"] = [];
   for (const period of woltPeriods) {
     if (!matchesLocation(actor, period.locationId, locationId, false)) continue;
     const periodDays = inclusiveDays(isoDate(period.periodFrom), isoDate(period.periodTo));
     if (periodDays.length === 0) continue;
-    const sales = spreadEvenly(decimal(period.grossSales), periodDays.length);
+    const sales = spreadEvenly(basis === "net" ? decimal(period.grossSalesNet) : decimal(period.grossSales), periodDays.length);
     const commissionNet = spreadEvenly(decimal(period.commissionNet), periodDays.length);
     const commissionGross = spreadEvenly(decimal(period.commissionGross), periodDays.length);
-    const otherFees = spreadEvenly(
-      decimal(period.transactionFeeGross)
-        + decimal(period.marketingAdsGross)
-        + decimal(period.equipmentTabletGross)
-        + decimal(period.additionalFeesGross)
-        + decimal(period.otherItemsGross)
-        - decimal(period.merchantCreditsGross),
-      periodDays.length,
+    const feeGross = decimal(period.transactionFeeGross)
+      + decimal(period.marketingAdsGross)
+      + decimal(period.equipmentTabletGross)
+      + decimal(period.additionalFeesGross)
+      + decimal(period.otherItemsGross)
+      - decimal(period.merchantCreditsGross);
+    const feeNet = decimal(period.transactionFeeNet)
+      + decimal(period.marketingAdsNet)
+      + decimal(period.equipmentTabletNet)
+      + decimal(period.additionalFeesNet)
+      + decimal(period.otherItemsNet)
+      - decimal(period.merchantCreditsNet);
+    const deductionNet = period.corrections
+      .filter((line) => decimal(line.gross) < 0 || decimal(line.net) < 0)
+      .reduce((sum, line) => sum + Math.abs(decimal(line.net) || decimal(line.gross)), 0);
+    const deductionGross = decimal(period.correctionsDeductionsGross);
+    const otherFeesNet = roundMoney(
+      (decimal(period.invoiceTotalNet) > 0
+        ? Math.max(0, decimal(period.invoiceTotalNet) - decimal(period.commissionNet))
+        : feeNet) + deductionNet,
     );
+    const otherFeesGross = roundMoney(feeGross + deductionGross);
+    const otherFees = spreadEvenly(basis === "net" ? otherFeesNet : otherFeesGross, periodDays.length);
+    const invoiceVat = spreadEvenly(decimal(period.invoiceTotalVat), periodDays.length);
     woltRows.push({
       brandName: period.brand.name,
       periodFrom: isoDate(period.periodFrom),
       periodTo: isoDate(period.periodTo),
       grossSales: decimal(period.grossSales),
+      commissionNet: decimal(period.commissionNet),
       commissionGross: decimal(period.commissionGross),
-      otherFees: roundMoney(
-        decimal(period.transactionFeeGross)
-          + decimal(period.marketingAdsGross)
-          + decimal(period.equipmentTabletGross)
-          + decimal(period.additionalFeesGross)
-          + decimal(period.otherItemsGross)
-          - decimal(period.merchantCreditsGross),
-      ),
+      otherFeesNet,
+      otherFees: otherFeesGross,
+      invoiceVat: decimal(period.invoiceTotalVat),
       locationId: period.locationId,
     });
     periodDays.forEach((date, index) => {
@@ -476,6 +525,7 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
       day.woltCommissionNet = roundMoney(day.woltCommissionNet + (commissionNet[index] ?? 0));
       day.woltCommissionGross = roundMoney(day.woltCommissionGross + (commissionGross[index] ?? 0));
       day.woltOtherFees = roundMoney(day.woltOtherFees + (otherFees[index] ?? 0));
+      day.inputVat = roundMoney(day.inputVat + (invoiceVat[index] ?? 0));
     });
   }
 
@@ -486,11 +536,20 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
       const date = isoDate(row.entryDate);
       const day = days.get(date);
       if (!day) continue;
-      const gross = decimal(row.grossAmount);
-      day.supplierSpend = roundMoney(day.supplierSpend + gross);
+      const amounts = purchaseAmounts({
+        gross: decimal(row.grossAmount),
+        net: decimal(row.netAmount),
+        vat: decimal(row.vatAmount),
+        vatSplitKnown: row.vatSplitKnown,
+        ratePct: purchaseVatRatePct,
+      });
+      const spend = basis === "net" ? amounts.net : amounts.gross;
+      day.supplierSpend = roundMoney(day.supplierSpend + spend);
+      day.inputVat = roundMoney(day.inputVat + amounts.vat);
+      day.purchaseEstimated = day.purchaseEstimated || amounts.estimated;
       day.hasSupplierSpend = true;
       spendDays.add(date);
-      supplierRows.push({ date, supplierName: row.supplierName, gross });
+      supplierRows.push({ date, supplierName: row.supplierName, net: amounts.net, vat: amounts.vat, gross: amounts.gross, estimated: amounts.estimated });
     }
   }
 
@@ -639,14 +698,23 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
       validFrom: isoDate(cost.validFrom),
       validTo: cost.validTo ? isoDate(cost.validTo) : null,
     };
+    const vatAmount = cost.vatAmount === null ? null : decimal(cost.vatAmount);
     let weekAmount = 0;
     for (const date of inclusiveDays(range.from, range.to)) {
-      const daily = fixedCostOnDay(parsed, date);
-      if (!daily) continue;
+      const dailyGross = fixedCostOnDay(parsed, date);
+      if (!dailyGross) continue;
+      const dailyVat = vatAmount === null || parsed.amount === 0 ? null : roundMoney(vatAmount * (dailyGross / parsed.amount));
+      const chosen = fixedCostBasisAmount({
+        gross: dailyGross,
+        vatAmount: dailyVat,
+        vatDeductible: cost.vatDeductible,
+        basis,
+      });
       const day = days.get(date);
       if (!day) continue;
-      addFixed(day, cost.category as FixedCostCategoryName, daily);
-      weekAmount += daily;
+      addFixed(day, cost.category as FixedCostCategoryName, chosen.cost);
+      day.inputVat = roundMoney(day.inputVat + chosen.inputVat);
+      weekAmount += chosen.cost;
     }
     if (weekAmount) {
       fixedRows.push({
@@ -667,6 +735,8 @@ async function loadDays(actor: CurrentUser, year: number, locationId: string | n
     financeRows,
     fixedRows,
     woltInRemaris,
+    purchaseVatRatePct,
+    purchaseVatRateDerived,
   };
 }
 
@@ -683,10 +753,11 @@ function weekPayrollSources(week: IsoWeek, payrollMonths: Loaded["payrollMonths"
     .map((row) => ({ month: row.month, source: row.source, label: row.label }));
 }
 
-function toDetail(week: IsoWeek, loaded: Loaded, locationId: string | null): WeekDetail {
+function toDetail(week: IsoWeek, loaded: Loaded, locationId: string | null, basis: ResultBasis): WeekDetail {
   const totals = rollupWeek(week, loaded.days, weekPayrollSources(week, loaded.payrollMonths), {
     woltInRemaris: loaded.woltInRemaris,
     locationScoped: Boolean(locationId),
+    basis,
   });
   const dates = new Set(inclusiveDays(week.from, week.to));
   return {
@@ -704,25 +775,36 @@ function toDetail(week: IsoWeek, loaded: Loaded, locationId: string | null): Wee
 
 export async function loadWeeklyResult(
   actor: CurrentUser,
-  input: { year: number; week?: string | null; locationId?: string | null; today: string },
+  input: { year: number; week?: string | null; locationId?: string | null; today: string; basis?: string | null },
 ): Promise<WeeklyResultBundle> {
   assertReader(actor);
   const year = input.year;
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new WeeklyResultError("Godina nije ispravna.");
   const locationId = input.locationId?.trim() || null;
+  const basis = parseBasis(input.basis);
   await ensureDefaultObjectMaps(actor.companyId);
-  const loaded = await loadDays(actor, year, locationId);
+  const loaded = await loadDays(actor, year, locationId, basis);
   const weeksMeta = isoWeeksOfYear(year);
   const weeks = weeksMeta.map((week) =>
     rollupWeek(week, loaded.days, weekPayrollSources(week, loaded.payrollMonths), {
       woltInRemaris: loaded.woltInRemaris,
       locationScoped: Boolean(locationId),
+      basis,
     }),
   );
   const requested = input.week ? parseWeekKey(input.week) : null;
   if (input.week && !requested) throw new WeeklyResultError("Tjedan nije ispravan. Koristite oblik YYYY-Www.");
   const selectedMeta = requested && requested.year === year ? requested : currentIsoWeek(input.today, year);
-  const selected = toDetail(selectedMeta, loaded, locationId);
+  const selected = toDetail(selectedMeta, loaded, locationId, basis);
+  const month = selected.from.slice(0, 7);
+  const monthDays = [...loaded.days.values()].filter((day) => day.date.startsWith(month));
+  const monthVat = monthDays.reduce(
+    (sum, day) => ({
+      outputVat: roundMoney(sum.outputVat + day.outputVat),
+      inputVat: roundMoney(sum.inputVat + day.inputVat),
+    }),
+    { outputVat: 0, inputVat: 0 },
+  );
   const yearTotals = weeks.reduce(
     (sum, week) => ({
       revenue: roundMoney(sum.revenue + week.revenue),
@@ -757,8 +839,17 @@ export async function loadWeeklyResult(
   return {
     year,
     locationId,
+    basis,
     locations,
     woltSalesAlreadyInRemaris: loaded.woltInRemaris,
+    purchaseVatRatePct: loaded.purchaseVatRatePct,
+    purchaseVatRateDerived: loaded.purchaseVatRateDerived,
+    monthVatLiability: {
+      month,
+      outputVat: monthVat.outputVat,
+      inputVat: monthVat.inputVat,
+      vatLiability: roundMoney(monthVat.outputVat - monthVat.inputVat),
+    },
     canWrite: canManageCompany(actor.role),
     selected,
     weeks,
@@ -775,6 +866,7 @@ export async function loadWeeklyResult(
         name: cost.name,
         amount: decimal(cost.amount),
         vatAmount: cost.vatAmount === null ? null : decimal(cost.vatAmount),
+        vatDeductible: cost.vatDeductible,
         frequency: cost.frequency as FixedCostFrequencyName,
         validFrom: isoDate(cost.validFrom),
         validTo: cost.validTo ? isoDate(cost.validTo) : null,
@@ -798,15 +890,33 @@ export async function loadWeeklyResult(
   };
 }
 
-export async function exportWeeklyResult(actor: CurrentUser, input: { year: number; week?: string | null; locationId?: string | null; today: string }) {
+export async function exportWeeklyResult(actor: CurrentUser, input: { year: number; week?: string | null; locationId?: string | null; today: string; basis?: string | null }) {
   const bundle = await loadWeeklyResult(actor, input);
+  const label = basisLabel(bundle.basis);
   const header = [
-    "Tjedan", "Od", "Do", "Prihod Remaris (€)", "Od toga Wolt (€)", "Od toga Glovo (€)", "Udio Wolt (%)", "Prihod Wolt obračun (€)", "Ostali prihod (€)", "Ukupni prihod (€)",
-    "Nabava (€)", "Plaće (€)", "Wolt provizija neto (€)", "Wolt provizija bruto (€)", "Wolt ostale naknade (€)",
-    ...FIXED_COST_CATEGORIES.map((category) => `${FIXED_COST_CATEGORY_LABELS[category]} (€)`),
-    "Ostali rashod (€)", "Ukupni rashod (€)", "Rezultat (€)", "Marža (%)", "Food cost (%)", "Labour (%)", "Napomene",
+    "Tjedan", "Od", "Do",
+    moneyHeader("Prihod Remaris", bundle.basis),
+    moneyHeader("Od toga Wolt", bundle.basis),
+    moneyHeader("Od toga Glovo", bundle.basis),
+    "Udio Wolt (%)",
+    moneyHeader("Prihod Wolt obračun", bundle.basis),
+    moneyHeader("Ostali prihod", bundle.basis),
+    moneyHeader("Ukupni prihod", bundle.basis),
+    moneyHeader("Nabava", bundle.basis),
+    "Plaće (€)",
+    "Wolt provizija neto (€)",
+    "Wolt provizija bruto (€)",
+    moneyHeader("Wolt ostale naknade", bundle.basis),
+    ...FIXED_COST_CATEGORIES.map((category) => moneyHeader(FIXED_COST_CATEGORY_LABELS[category], bundle.basis)),
+    moneyHeader("Ostali rashod", bundle.basis),
+    moneyHeader("Ukupni rashod", bundle.basis),
+    moneyHeader("Rezultat", bundle.basis),
+    "Marža (%)", "Food cost (%)", "Labour (%)", "PDV obveza procjena (€)", "Napomene",
   ];
-  const yearSheet: (string | number)[][] = [header];
+  const yearSheet: (string | number)[][] = [
+    [`Osnova: ${basisTitle(bundle.basis)}`],
+    header,
+  ];
   for (const week of bundle.weeks) {
     yearSheet.push([
       week.key,
@@ -831,6 +941,7 @@ export async function exportWeeklyResult(actor: CurrentUser, input: { year: numb
       week.marginPct === null ? "" : formatHrMoney(week.marginPct),
       week.foodCostPct === null ? "" : formatHrMoney(week.foodCostPct),
       week.labourPct === null ? "" : formatHrMoney(week.labourPct),
+      formatHrMoney(week.vatLiability),
       week.badges.join("; "),
     ]);
   }
@@ -839,23 +950,25 @@ export async function exportWeeklyResult(actor: CurrentUser, input: { year: numb
     ["Tjedan", selected.key],
     ["Od", formatIsoHr(selected.from)],
     ["Do", formatIsoHr(selected.to)],
-    ["Prihod", formatHrMoney(selected.revenue)],
-    ["Rashod", formatHrMoney(selected.expense)],
-    ["Dobit/Gubitak", formatHrMoney(selected.result)],
+    ["Osnova", basisTitle(bundle.basis)],
+    [moneyHeader("Prihod", bundle.basis), formatHrMoney(selected.revenue)],
+    [moneyHeader("Rashod", bundle.basis), formatHrMoney(selected.expense)],
+    [moneyHeader("Dobit/Gubitak", bundle.basis), formatHrMoney(selected.result)],
     ["Marža (%)", selected.marginPct === null ? "" : formatHrMoney(selected.marginPct)],
+    ["PDV obveza (procjena)", formatHrMoney(selected.vatLiability)],
     [],
     ["Izvor plaća", ...selected.payrollSources.map((row) => `${row.month}: ${row.label}`)],
     [],
-    ["Datum", "Objekt", "Blagajna", "Način plaćanja", "Računi", "Remaris bruto (€)"],
-    ...selected.sources.remaris.map((row) => [formatIsoHr(row.date), row.objectName, row.register || "—", row.paymentType || "—", row.receiptCount, formatHrMoney(row.gross)]),
+    ["Datum", "Objekt", "Blagajna", "Način plaćanja", "Računi", "Neto bez PDV-a (€)", "PDV (€)", "PNP (€)", "Bruto s PDV-om (€)"],
+    ...selected.sources.remaris.map((row) => [formatIsoHr(row.date), row.objectName, row.register || "—", row.paymentType || "—", row.receiptCount, formatHrMoney(row.net), formatHrMoney(row.vat), formatHrMoney(row.pnp), formatHrMoney(row.gross)]),
   ];
   const rules: (string | number)[][] = [["Pravilo"], ...bundle.rules.map((rule) => [rule])];
   const bytes = buildXlsx([
-    { name: "Tjedni rezultat", rows: yearSheet },
+    { name: bundle.basis === "gross" ? "Tjedni s PDV-om" : "Tjedni bez PDV-a", rows: yearSheet },
     { name: "Odabrani tjedan", rows: detail },
     { name: "Pravila", rows: rules },
   ]);
-  return { bytes, fileName: `tjedni-rezultat-${bundle.year}.xlsx` };
+  return { bytes, fileName: `tjedni-rezultat-${bundle.year}-${bundle.basis === "gross" ? "bruto" : "neto"}.xlsx` };
 }
 
 export function parseYearParam(value: string | null, fallback: number): number {

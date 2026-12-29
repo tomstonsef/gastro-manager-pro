@@ -17,6 +17,7 @@ export type FixedCostView = {
   name: string;
   amount: number;
   vatAmount: number | null;
+  vatDeductible: boolean;
   frequency: FixedCostFrequencyName;
   validFrom: string;
   validTo: string | null;
@@ -35,9 +36,9 @@ export type PayrollOverrideView = {
 export type WeekDetail = WeekTotals & {
   days: DayBucket[];
   sources: {
-    remaris: { date: string; objectName: string; register: string; paymentType: string; receiptCount: number; gross: number }[];
-    wolt: { brandName: string; periodFrom: string; periodTo: string; grossSales: number; commissionGross: number; otherFees: number }[];
-    supplier: { date: string; supplierName: string; gross: number }[];
+    remaris: { date: string; objectName: string; register: string; paymentType: string; receiptCount: number; net: number; vat: number; pnp: number; gross: number }[];
+    wolt: { brandName: string; periodFrom: string; periodTo: string; grossSales: number; commissionNet: number; commissionGross: number; otherFeesNet: number; otherFees: number; invoiceVat: number }[];
+    supplier: { date: string; supplierName: string; net: number; vat: number; gross: number; estimated: boolean }[];
     finance: { date: string; kind: string; category: string; title: string; amount: number; included: boolean; reason: string }[];
     fixed: { name: string; category: string; amount: number }[];
   };
@@ -46,8 +47,12 @@ export type WeekDetail = WeekTotals & {
 export type WeeklyResultBundle = {
   year: number;
   locationId: string | null;
+  basis: "net" | "gross";
   locations: LocationOption[];
   woltSalesAlreadyInRemaris: boolean;
+  purchaseVatRatePct: number;
+  purchaseVatRateDerived: boolean;
+  monthVatLiability: { month: string; outputVat: number; inputVat: number; vatLiability: number };
   canWrite: boolean;
   selected: WeekDetail;
   weeks: WeekTotals[];

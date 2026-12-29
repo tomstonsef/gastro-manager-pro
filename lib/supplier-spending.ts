@@ -254,6 +254,7 @@ export async function importSupplierSpending(
         netAmount: money(row.netAmount),
         vatAmount: money(row.vatAmount),
         grossAmount: money(row.grossAmount),
+        vatSplitKnown: row.vatSplitKnown,
         notes: row.notes,
         source,
         sourceRef: row.sourceRef,
@@ -274,9 +275,10 @@ export async function importSupplierSpending(
             sourceRef: row.sourceRef,
           },
         },
-        select: { id: true },
+        select: { id: true, vatSplitKnown: true, grossAmount: true, netAmount: true, vatAmount: true },
       });
       if (existing) {
+        const keepKnownSplit = existing.vatSplitKnown && !row.vatSplitKnown && Number(existing.grossAmount) === row.grossAmount;
         await tx.remarisSupplierSpend.update({
           where: { id: existing.id },
           data: {
@@ -286,9 +288,10 @@ export async function importSupplierSpending(
             documentNumber: row.documentNumber,
             documentType: row.documentType,
             warehouseGroup: row.warehouseGroup,
-            netAmount: money(row.netAmount),
-            vatAmount: money(row.vatAmount),
+            netAmount: money(keepKnownSplit ? Number(existing.netAmount) : row.netAmount),
+            vatAmount: money(keepKnownSplit ? Number(existing.vatAmount) : row.vatAmount),
             grossAmount: money(row.grossAmount),
+            vatSplitKnown: keepKnownSplit ? true : row.vatSplitKnown,
             notes: row.notes,
             source,
             importedAt: now,
@@ -380,6 +383,7 @@ export async function createSupplierSpendEntry(actor: CurrentUser, raw: SpendEnt
       netAmount: money(row.netAmount),
       vatAmount: money(row.vatAmount),
       grossAmount: money(row.grossAmount),
+      vatSplitKnown: row.vatSplitKnown,
       notes: row.notes,
       source: "MANUAL",
       sourceRef: row.sourceRef || buildSourceRef(row),

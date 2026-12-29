@@ -45,6 +45,7 @@ export type ParsedSpendRow = {
   netAmount: number;
   vatAmount: number;
   grossAmount: number;
+  vatSplitKnown: boolean;
   notes: string | null;
   sourceRef: string;
 };
@@ -247,6 +248,7 @@ export function normalizeEntry(raw: SpendEntryInput, fallbackDate?: string): Par
     netAmount: amounts.netAmount,
     vatAmount: amounts.vatAmount,
     grossAmount: amounts.grossAmount,
+    vatSplitKnown: netParsed !== null || vatParsed !== null,
     notes: notes ? notes.slice(0, 500) : null,
     sourceRef: sourceRef.slice(0, 240),
   };
