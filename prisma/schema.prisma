@@ -174,6 +174,13 @@ model Company {
   payrollMonthOverrides PayrollMonthOverride[]
   woltSalesAlreadyInRemaris Boolean @default(true)
   purchaseVatRatePct Decimal? @db.Decimal(5, 2)
+  foodCostSettings      FoodCostSettings?
+  foodIngredients       FoodIngredient[]
+  recipes               Recipe[]
+  remarisArticleMaps    RemarisArticleMap[]
+  remarisArticles       RemarisArticle[]
+  remarisItemSales      RemarisItemSale[]
+  purchaseLines         PurchaseLine[]
 }
 
 model Location {
@@ -214,6 +221,7 @@ model Location {
   remarisObjectMaps     RemarisObjectMap[]
   fixedCosts            FixedCost[]
   payrollMonthOverrides PayrollMonthOverride[]
+  remarisItemSales      RemarisItemSale[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -722,6 +730,8 @@ model WoltBrand {
   location       Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
   entries        WoltEntry[]
   settlementPeriods WoltSettlementPeriod[]
+  recipes        Recipe[]
+  articleMaps    RemarisArticleMap[]
 
   @@unique([companyId, slug])
   @@index([companyId, isActive])
@@ -1420,4 +1430,204 @@ model PayrollMonthOverride {
 
   @@unique([companyId, locationKey, year, month])
   @@index([companyId, year, month])
+}
+
+enum RecipeKind {
+  DISH
+  SUBRECIPE
+}
+
+enum IngredientPriceSource {
+  PRIMKA
+  MANUAL
+}
+
+model FoodCostSettings {
+  id                   String   @id @default(cuid())
+  companyId            String   @unique
+  targetFoodCostPct    Decimal  @default(30) @db.Decimal(5, 2)
+  priceAlertPct        Decimal  @default(5) @db.Decimal(5, 2)
+  defaultFoodVatPct    Decimal  @default(13) @db.Decimal(5, 2)
+  defaultDrinkVatPct   Decimal  @default(25) @db.Decimal(5, 2)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model FoodIngredient {
+  id                    String                 @id @default(cuid())
+  companyId             String
+  name                  String
+  nameKey               String
+  unit                  String
+  groupName             String                 @default("Ostalo")
+  currentNetPrice       Decimal                @default(0) @db.Decimal(12, 4)
+  priceSource           IngredientPriceSource  @default(PRIMKA)
+  priceLocked           Boolean                @default(false)
+  lastPurchasePrice     Decimal?               @db.Decimal(12, 4)
+  lastPurchaseDate      DateTime?              @db.Date
+  lastPurchaseSupplier  String?
+  isActive              Boolean                @default(true)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  recipeLines           RecipeLine[]
+
+  @@unique([companyId, nameKey])
+  @@index([companyId, groupName])
+}
+
+model Recipe {
+  id                 String      @id @default(cuid())
+  companyId          String
+  brandId            String?
+  brandKey           String      @default("")
+  name               String
+  kind               RecipeKind  @default(DISH)
+  yieldQty           Decimal     @default(1) @db.Decimal(12, 3)
+  yieldUnit          String      @default("porcija")
+  wastePct           Decimal     @default(0) @db.Decimal(5, 2)
+  vatRatePct         Decimal     @default(13) @db.Decimal(5, 2)
+  sellingPriceGross  Decimal?    @db.Decimal(12, 2)
+  sellingPriceNet    Decimal?    @db.Decimal(12, 4)
+  targetFoodCostPct  Decimal?    @db.Decimal(5, 2)
+  notes              String?
+  isActive           Boolean     @default(true)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  brand              WoltBrand?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  lines              RecipeLine[]
+  usedInLines        RecipeLine[] @relation("SubRecipeLines")
+  articleMaps        RemarisArticleMap[]
+
+  @@unique([companyId, brandKey, name])
+  @@index([companyId, kind])
+  @@index([brandId])
+}
+
+model RecipeLine {
+  id            String          @id @default(cuid())
+  recipeId      String
+  ingredientId  String?
+  subRecipeId   String?
+  quantity      Decimal         @db.Decimal(12, 4)
+  wastePct      Decimal?        @db.Decimal(5, 2)
+  sortOrder     Int             @default(0)
+  recipe        Recipe          @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient    FoodIngredient? @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  subRecipe     Recipe?         @relation("SubRecipeLines", fields: [subRecipeId], references: [id], onDelete: Restrict)
+
+  @@index([recipeId, sortOrder])
+  @@index([ingredientId])
+  @@index([subRecipeId])
+}
+
+model RemarisArticle {
+  id              String   @id @default(cuid())
+  companyId       String
+  code            String
+  name            String
+  salesGroup      String   @default("")
+  taxGroup        String   @default("")
+  lastPriceGross  Decimal? @db.Decimal(12, 4)
+  lastPriceNet    Decimal? @db.Decimal(12, 4)
+  vatRatePct      Decimal  @default(13) @db.Decimal(5, 2)
+  lastSoldOn      DateTime? @db.Date
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  maps            RemarisArticleMap[]
+  sales           RemarisItemSale[]
+
+  @@unique([companyId, code])
+  @@index([companyId, salesGroup])
+}
+
+model RemarisArticleMap {
+  id           String          @id @default(cuid())
+  companyId    String
+  articleId    String?
+  articleName  String
+  articleCode  String          @default("")
+  articleKey   String
+  recipeId     String?
+  brandId      String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  company      Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  article      RemarisArticle? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  recipe       Recipe?         @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  brand        WoltBrand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, articleKey])
+  @@index([recipeId])
+  @@index([brandId])
+  @@index([articleId])
+}
+
+model RemarisItemSale {
+  id           String          @id @default(cuid())
+  companyId    String
+  locationId   String?
+  articleId    String?
+  objectName   String
+  date         DateTime        @db.Date
+  articleName  String
+  articleCode  String          @default("")
+  articleKey   String
+  salesGroup   String          @default("")
+  taxGroup     String          @default("")
+  paymentType  String          @default("")
+  vatRatePct   Decimal         @default(13) @db.Decimal(5, 2)
+  quantity     Decimal         @db.Decimal(12, 3)
+  netAmount    Decimal         @db.Decimal(12, 2)
+  grossAmount  Decimal         @db.Decimal(12, 2)
+  source       String          @default("REMARIS_IMPORT")
+  sourceRef    String          @default("")
+  importedAt   DateTime        @default(now())
+  createdById  String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  company      Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location     Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  article      RemarisArticle? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, date, objectName, articleCode, paymentType])
+  @@index([companyId, date])
+  @@index([locationId, date])
+  @@index([companyId, articleKey])
+  @@index([companyId, paymentType, date])
+  @@index([articleId])
+}
+
+model PurchaseLine {
+  id              String   @id @default(cuid())
+  companyId       String
+  warehouse       String   @default("")
+  documentDate    DateTime @db.Date
+  documentNumber  String
+  supplierOib     String   @default("")
+  supplierName    String
+  supplierKey     String
+  articleName     String
+  articleKey      String
+  unitPriceNet    Decimal  @db.Decimal(12, 4)
+  quantity        Decimal  @db.Decimal(12, 4)
+  discountAmount  Decimal  @default(0) @db.Decimal(12, 2)
+  lineTotalNet    Decimal  @db.Decimal(12, 2)
+  lineIndex       Int
+  paymentMethod   String?
+  invoiceNumber   String?
+  source          String   @default("REMARIS_PRIMKA_LINES")
+  importedAt      DateTime @default(now())
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, warehouse, documentDate, documentNumber, supplierKey, lineIndex])
+  @@index([companyId, documentDate])
+  @@index([companyId, articleKey, documentDate])
+  @@index([companyId, supplierKey, articleKey])
 }

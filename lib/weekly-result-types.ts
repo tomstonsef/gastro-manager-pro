@@ -72,4 +72,13 @@ export type WeeklyResultBundle = {
   payrollOverrides: PayrollOverrideView[];
   objectMaps: { id: string; objectName: string; locationId: string; locationName: string }[];
   rules: readonly string[];
+  foodCost: {
+    theoreticalCost: number;
+    actualCost: number;
+    varianceEur: number;
+    theoreticalPct: number | null;
+    actualPct: number | null;
+    variancePp: number | null;
+    salesNet: number;
+  } | null;
 };

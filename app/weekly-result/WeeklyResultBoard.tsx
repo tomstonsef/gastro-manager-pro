@@ -194,6 +194,13 @@ export function WeeklyResultBoard({ bundle, tab }: { bundle: WeeklyResultBundle;
             <p className="lead">{selected.badges.map((badge) => <span key={badge} className="tag warn">{badge}</span>)}</p>
           ) : null}
           <p className="lead">Izvor plaća: {selected.payrollSources.map((row) => `${row.month}: ${row.label}`).join(" · ") || "nema"}</p>
+          {bundle.foodCost ? (
+            <div className="stats wolt-finance-kpis">
+              <div className="stat"><span>TEORETSKI FOOD COST</span><strong>{formatEur(bundle.foodCost.theoreticalCost)}</strong><small>{formatHrPct(bundle.foodCost.theoreticalPct)} · bez PDV-a</small></div>
+              <div className="stat"><span>STVARNI FOOD COST</span><strong>{formatEur(bundle.foodCost.actualCost)}</strong><small>{formatHrPct(bundle.foodCost.actualPct)} · bez PDV-a</small></div>
+              <div className="stat"><span>ODSTUPANJE FOOD COST</span><strong>{formatEur(bundle.foodCost.varianceEur)}</strong><small>{bundle.foodCost.variancePp === null ? "—" : `${bundle.foodCost.variancePp.toLocaleString("hr-HR")} p.p.`}</small></div>
+            </div>
+          ) : null}
         </>
       ) : null}
 
