@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LOCATION_LOGOS, logoSrc } from "@/lib/brand";
@@ -255,6 +256,10 @@ export function WoltBoard({
   return (
     <div className="wolt-page" aria-busy={busy}>
       <div className="eyebrow">WOLT</div>
+      <nav className="subnav" aria-label="Wolt moduli">
+        <Link className="active" href="/wolt">Promet i brendovi</Link>
+        <Link href="/wolt/financije">Financije</Link>
+      </nav>
       <div className="wolt-heading">
         <div>
           <h1 className="page-title">Virtualni brendovi i isplate</h1>

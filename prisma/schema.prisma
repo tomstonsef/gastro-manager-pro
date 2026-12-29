@@ -165,6 +165,9 @@ model Company {
   leaveRequests     LeaveRequest[]
   leaveBalances     LeaveBalance[]
   remarisSupplierSpends RemarisSupplierSpend[]
+  woltSettlementPeriods WoltSettlementPeriod[]
+  woltCommissionNotices WoltCommissionNotice[]
+  woltSettlementGaps    WoltSettlementGap[]
 }
 
 model Location {
@@ -200,6 +203,7 @@ model Location {
   haccpChecklistRuns HaccpChecklistRun[]
   complianceRecords ComplianceRecord[]
   leaveRequests  LeaveRequest[]
+  woltSettlementPeriods WoltSettlementPeriod[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -704,6 +708,7 @@ model WoltBrand {
   company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   location       Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
   entries        WoltEntry[]
+  settlementPeriods WoltSettlementPeriod[]
 
   @@unique([companyId, slug])
   @@index([companyId, isActive])
@@ -1106,4 +1111,193 @@ model RemarisSupplierSpend {
   @@unique([companyId, year, month, sourceRef])
   @@index([companyId, year, month])
   @@index([companyId, supplierName])
+}
+
+model WoltSettlementPeriod {
+  id        String   @id @default(cuid())
+  companyId String
+  brandId   String
+  locationId String?
+  periodKey String
+  brandWolt String
+  month     String
+  currency  String   @default("EUR")
+  periodFrom DateTime @db.Date
+  periodTo   DateTime @db.Date
+
+  payoutDocumentDate DateTime? @db.Date
+  grossSalesBeforeMerchantDiscounts Decimal @default(0) @db.Decimal(12, 2)
+  merchantDiscountsGross Decimal @default(0) @db.Decimal(12, 2)
+  merchantDiscountsNet   Decimal @default(0) @db.Decimal(12, 2)
+  grossSales     Decimal @default(0) @db.Decimal(12, 2)
+  grossSalesNet  Decimal @default(0) @db.Decimal(12, 2)
+  grossSalesVat  Decimal @default(0) @db.Decimal(12, 2)
+  payoutCorrections Decimal @default(0) @db.Decimal(12, 2)
+  correctionsAdditionsGross  Decimal @default(0) @db.Decimal(12, 2)
+  correctionsDeductionsGross Decimal @default(0) @db.Decimal(12, 2)
+  woltInvoiceDeducted Decimal @default(0) @db.Decimal(12, 2)
+  netPayout Decimal @default(0) @db.Decimal(12, 2)
+  payoutGmailMessageIds Json?
+  payoutAttachments     Json?
+
+  invoiceDocumentNumber String?
+  invoiceDocumentDate   DateTime? @db.Date
+  invoiceDueDate        DateTime? @db.Date
+  invoicePaymentMethod  String?
+  invoiceTotalNet   Decimal @default(0) @db.Decimal(12, 2)
+  invoiceTotalVat   Decimal @default(0) @db.Decimal(12, 2)
+  invoiceTotalGross Decimal @default(0) @db.Decimal(12, 2)
+  commissionNet     Decimal @default(0) @db.Decimal(12, 2)
+  commissionVat     Decimal @default(0) @db.Decimal(12, 2)
+  commissionGross   Decimal @default(0) @db.Decimal(12, 2)
+  commissionBaseGross Decimal @default(0) @db.Decimal(12, 2)
+  transactionFeeNet   Decimal @default(0) @db.Decimal(12, 2)
+  transactionFeeVat   Decimal @default(0) @db.Decimal(12, 2)
+  transactionFeeGross Decimal @default(0) @db.Decimal(12, 2)
+  marketingAdsNet     Decimal @default(0) @db.Decimal(12, 2)
+  marketingAdsVat     Decimal @default(0) @db.Decimal(12, 2)
+  marketingAdsGross   Decimal @default(0) @db.Decimal(12, 2)
+  equipmentTabletNet  Decimal @default(0) @db.Decimal(12, 2)
+  equipmentTabletVat  Decimal @default(0) @db.Decimal(12, 2)
+  equipmentTabletGross Decimal @default(0) @db.Decimal(12, 2)
+  additionalFeesNet   Decimal @default(0) @db.Decimal(12, 2)
+  additionalFeesVat   Decimal @default(0) @db.Decimal(12, 2)
+  additionalFeesGross Decimal @default(0) @db.Decimal(12, 2)
+  merchantCreditsNet  Decimal @default(0) @db.Decimal(12, 2)
+  merchantCreditsVat  Decimal @default(0) @db.Decimal(12, 2)
+  merchantCreditsGross Decimal @default(0) @db.Decimal(12, 2)
+  otherItemsNet   Decimal @default(0) @db.Decimal(12, 2)
+  otherItemsGross Decimal @default(0) @db.Decimal(12, 2)
+  invoiceGmailMessageIds Json?
+  invoiceAttachments     Json?
+
+  salesDocumentNumber String?
+  salesDocumentDate   DateTime? @db.Date
+  salesTotalGross Decimal @default(0) @db.Decimal(12, 2)
+  salesTotalNet   Decimal @default(0) @db.Decimal(12, 2)
+  orderCount      Int     @default(0)
+  ordersWoltPlus  Int     @default(0)
+  ordersPickup    Int     @default(0)
+  vatSummary         Json?
+  adjustmentSections Json?
+
+  prihodGrossSales              Decimal @default(0) @db.Decimal(12, 2)
+  prihodCorrectionsAdditions    Decimal @default(0) @db.Decimal(12, 2)
+  rashodCommissionNet           Decimal @default(0) @db.Decimal(12, 2)
+  rashodCommissionGross         Decimal @default(0) @db.Decimal(12, 2)
+  rashodTransactionFeeGross     Decimal @default(0) @db.Decimal(12, 2)
+  rashodMarketingAdsGross       Decimal @default(0) @db.Decimal(12, 2)
+  rashodEquipmentTabletGross    Decimal @default(0) @db.Decimal(12, 2)
+  rashodAdditionalFeesGross     Decimal @default(0) @db.Decimal(12, 2)
+  rashodMerchantCreditsGross    Decimal @default(0) @db.Decimal(12, 2)
+  rashodCorrectionsDeductions   Decimal @default(0) @db.Decimal(12, 2)
+  rashodWoltInvoiceTotalGross   Decimal @default(0) @db.Decimal(12, 2)
+  effectiveCommissionPct        Decimal @default(0) @db.Decimal(8, 4)
+
+  validationOk      Boolean @default(false)
+  validationIssues  Json?
+  validationFormula String?
+  sourceGmailMessageIds Json?
+  importedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  brand       WoltBrand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  location    Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  invoiceLines WoltInvoiceLine[]
+  corrections  WoltPayoutCorrection[]
+  orders       WoltOrder[]
+
+  @@unique([brandId, periodFrom, periodTo])
+  @@index([companyId, periodTo])
+  @@index([companyId, month])
+  @@index([companyId, periodKey])
+  @@index([brandId, periodFrom])
+  @@index([locationId])
+}
+
+model WoltInvoiceLine {
+  id             String  @id @default(cuid())
+  periodId       String
+  lineNo         Int
+  section        String?
+  kind           String
+  description    String?
+  ratePct        Decimal? @db.Decimal(8, 4)
+  baseSalesGross Decimal? @db.Decimal(12, 2)
+  net            Decimal  @default(0) @db.Decimal(12, 2)
+  vatRatePct     Decimal  @default(25) @db.Decimal(5, 2)
+  vat            Decimal  @default(0) @db.Decimal(12, 2)
+  gross          Decimal  @default(0) @db.Decimal(12, 2)
+  period         WoltSettlementPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@unique([periodId, lineNo])
+  @@index([periodId, kind])
+}
+
+model WoltPayoutCorrection {
+  id          String  @id @default(cuid())
+  periodId    String
+  sortOrder   Int     @default(0)
+  description String?
+  net         Decimal @default(0) @db.Decimal(12, 2)
+  vat         Decimal @default(0) @db.Decimal(12, 2)
+  gross       Decimal @default(0) @db.Decimal(12, 2)
+  period      WoltSettlementPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@index([periodId, sortOrder])
+}
+
+model WoltOrder {
+  id           String   @id @default(cuid())
+  periodId     String
+  orderDate    DateTime @db.Date
+  orderTime    String?
+  seq          Int
+  woltPlus     Boolean  @default(false)
+  woltOrderId  String?
+  valueGross   Decimal  @default(0) @db.Decimal(12, 2)
+  valueNet     Decimal  @default(0) @db.Decimal(12, 2)
+  deliveryType String?
+  period       WoltSettlementPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@unique([periodId, seq])
+  @@index([periodId, orderDate])
+  @@index([woltOrderId])
+}
+
+model WoltCommissionNotice {
+  id                String    @id @default(cuid())
+  companyId         String
+  gmailMessageId    String
+  emailDate         DateTime?
+  subject           String?
+  venue             String?
+  menuItem          String?
+  rateFromPct       Decimal?  @db.Decimal(8, 4)
+  rateToPct         Decimal?  @db.Decimal(8, 4)
+  effectiveFromText String?
+  woltPlusChange    String?
+  text              String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, gmailMessageId])
+  @@index([companyId, emailDate])
+}
+
+model WoltSettlementGap {
+  id          String   @id @default(cuid())
+  companyId   String
+  brandWolt   String
+  brand       String
+  missingFrom DateTime @db.Date
+  missingTo   DateTime @db.Date
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, brandWolt, missingFrom, missingTo])
+  @@index([companyId, missingFrom])
 }
