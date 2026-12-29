@@ -96,7 +96,7 @@ export function RecipeDetail({ detail }: { detail: Detail }) {
       <h2 className="wolt-section">Sastojci</h2>
       <form className="employee-form" onSubmit={onLine}>
         <label>Namirnica
-          <select name="ingredientId" defaultValue=""><option value="">—</option>{detail.board.ingredients.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}</select>
+          <select name="ingredientId" defaultValue=""><option value="">—</option>{detail.board.ingredients.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit}){item.genericArticle ? " · opći/generički" : ""}{item.genericArticle && !item.priceLocked ? " · cijena nije za recepturu" : ""}</option>)}</select>
         </label>
         <label>Podreceptura
           <select name="subRecipeId" defaultValue=""><option value="">—</option>{detail.board.recipes.filter((row) => row.id !== detail.recipe.id).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select>

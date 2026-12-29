@@ -31,6 +31,8 @@ import {
   parsePurchaseLinesImport,
   parseQty,
   priceChangePct,
+  buildSupplierPriceAlert,
+  detectGenericArticle,
   roundMoney,
   roundPrice,
   rowsToItemSaleLines,
@@ -144,6 +146,7 @@ async function loadRecipeGraph(companyId: string) {
 export async function loadRecipesBoard(actor: CurrentUser) {
   assertReader(actor);
   const settings = await ensureSettings(actor.companyId);
+  await syncGenericFlags(actor.companyId);
   const [{ recipes, ingredients, recipeMap, ingredientMap }, brands] = await Promise.all([
     loadRecipeGraph(actor.companyId),
     prisma.woltBrand.findMany({
@@ -191,6 +194,8 @@ export async function loadRecipesBoard(actor: CurrentUser) {
       lastPurchasePrice: item.lastPurchasePrice === null ? null : decimal(item.lastPurchasePrice),
       lastPurchaseDate: item.lastPurchaseDate ? isoDate(item.lastPurchaseDate) : null,
       lastPurchaseSupplier: item.lastPurchaseSupplier,
+      genericArticle: item.genericArticle,
+      genericLocked: item.genericLocked,
       isActive: item.isActive,
     })),
     recipes: dishes,
@@ -259,6 +264,10 @@ export async function saveIngredient(actor: CurrentUser, input: Record<string, u
     groupName,
     ...(price !== null ? { currentNetPrice: money4(price), priceLocked: locked || price !== null && input.manualPrice === true, priceSource: locked ? "MANUAL" as const : undefined } : {}),
     ...(input.priceLocked !== undefined ? { priceLocked: locked, priceSource: locked ? "MANUAL" as const : "PRIMKA" as const } : {}),
+    ...(input.genericArticle !== undefined ? {
+      genericArticle: input.genericArticle === true || input.genericArticle === "true" || input.genericArticle === "on",
+      genericLocked: true,
+    } : {}),
     isActive: input.isActive === undefined ? true : Boolean(input.isActive),
   };
   try {
@@ -279,6 +288,8 @@ export async function saveIngredient(actor: CurrentUser, input: Record<string, u
         currentNetPrice: money4(price ?? 0),
         priceLocked: locked,
         priceSource: locked ? "MANUAL" : "PRIMKA",
+        genericArticle: input.genericArticle === true || input.genericArticle === "true" || input.genericArticle === "on",
+        genericLocked: input.genericArticle !== undefined,
       },
     });
     await writeAudit(actor, "CREATE", "FoodIngredient", created.id, `Dodana namirnica „${created.name}”`);
@@ -693,18 +704,51 @@ export async function saveArticleMap(actor: CurrentUser, input: Record<string, u
   return saved.id;
 }
 
-async function refreshIngredientPrices(companyId: string) {
+async function articlePriceMap(companyId: string) {
   const lines = await prisma.purchaseLine.findMany({
     where: { companyId },
+    select: { articleKey: true, articleName: true, unitPriceNet: true, documentDate: true, supplierName: true, importedAt: true },
     orderBy: [{ documentDate: "desc" }, { importedAt: "desc" }],
   });
+  const prices = new Map<string, number[]>();
   const latest = new Map<string, (typeof lines)[number]>();
   for (const line of lines) {
+    const list = prices.get(line.articleKey) ?? [];
+    list.push(decimal(line.unitPriceNet));
+    prices.set(line.articleKey, list);
     if (!latest.has(line.articleKey)) latest.set(line.articleKey, line);
   }
+  return { lines, prices, latest };
+}
+
+async function syncGenericFlags(companyId: string) {
+  const { prices } = await articlePriceMap(companyId);
+  const ingredients = await prisma.foodIngredient.findMany({ where: { companyId } });
+  for (const item of ingredients) {
+    if (item.genericLocked) continue;
+    const generic = detectGenericArticle({
+      name: item.name,
+      prices: prices.get(item.nameKey) ?? [],
+      genericLocked: item.genericLocked,
+      genericArticle: item.genericArticle,
+    });
+    if (generic !== item.genericArticle) {
+      await prisma.foodIngredient.update({ where: { id: item.id }, data: { genericArticle: generic } });
+    }
+  }
+}
+
+async function refreshIngredientPrices(companyId: string) {
+  const { prices, latest } = await articlePriceMap(companyId);
   for (const line of latest.values()) {
     const existing = await prisma.foodIngredient.findUnique({
       where: { companyId_nameKey: { companyId, nameKey: line.articleKey } },
+    });
+    const generic = detectGenericArticle({
+      name: line.articleName,
+      prices: prices.get(line.articleKey) ?? [],
+      genericLocked: existing?.genericLocked,
+      genericArticle: existing?.genericArticle,
     });
     if (!existing) {
       await prisma.foodIngredient.create({
@@ -714,11 +758,12 @@ async function refreshIngredientPrices(companyId: string) {
           nameKey: line.articleKey,
           unit: inferUnit(line.articleName),
           groupName: inferGroup(line.articleName),
-          currentNetPrice: money4(decimal(line.unitPriceNet)),
+          currentNetPrice: generic ? "0.0000" : money4(decimal(line.unitPriceNet)),
           priceSource: "PRIMKA",
           lastPurchasePrice: money4(decimal(line.unitPriceNet)),
           lastPurchaseDate: line.documentDate,
           lastPurchaseSupplier: line.supplierName,
+          genericArticle: generic,
         },
       });
       continue;
@@ -729,7 +774,8 @@ async function refreshIngredientPrices(companyId: string) {
         lastPurchasePrice: money4(decimal(line.unitPriceNet)),
         lastPurchaseDate: line.documentDate,
         lastPurchaseSupplier: line.supplierName,
-        ...(existing.priceLocked ? {} : { currentNetPrice: money4(decimal(line.unitPriceNet)), priceSource: "PRIMKA" }),
+        ...(existing.genericLocked ? {} : { genericArticle: generic }),
+        ...(existing.priceLocked || generic ? {} : { currentNetPrice: money4(decimal(line.unitPriceNet)), priceSource: "PRIMKA" }),
       },
     });
   }
@@ -811,48 +857,79 @@ export async function importPurchaseLinesFile(actor: CurrentUser, input: { fileN
   return persistPurchaseLines(actor, parsed.lines);
 }
 
-export async function loadSupplierPricesBoard(actor: CurrentUser, filter: { article?: string; supplier?: string }) {
+export async function loadSupplierPricesBoard(actor: CurrentUser, filter: { article?: string; supplier?: string; showGeneric?: boolean }) {
   assertReader(actor);
+  await syncGenericFlags(actor.companyId);
   const settings = await ensureSettings(actor.companyId);
   const article = filter.article?.trim() ?? "";
   const supplier = filter.supplier?.trim() ?? "";
-  const lines = await prisma.purchaseLine.findMany({
-    where: {
-      companyId: actor.companyId,
-      ...(article ? { articleName: { contains: article, mode: "insensitive" } } : {}),
-      ...(supplier ? { supplierName: { contains: supplier, mode: "insensitive" } } : {}),
-    },
-    orderBy: [{ documentDate: "desc" }, { articleName: "asc" }],
-    take: 800,
-  });
+  const showGeneric = Boolean(filter.showGeneric);
+  const [lines, ingredients] = await Promise.all([
+    prisma.purchaseLine.findMany({
+      where: {
+        companyId: actor.companyId,
+        ...(article ? { articleName: { contains: article, mode: "insensitive" } } : {}),
+        ...(supplier ? { supplierName: { contains: supplier, mode: "insensitive" } } : {}),
+      },
+      orderBy: [{ documentDate: "desc" }, { articleName: "asc" }],
+    }),
+    prisma.foodIngredient.findMany({ where: { companyId: actor.companyId } }),
+  ]);
+  const genericByKey = new Map(ingredients.map((item) => [item.nameKey, item]));
   const historyMap = new Map<string, typeof lines>();
-  for (const line of [...lines].reverse()) {
+  for (const line of lines) {
     const key = `${line.articleKey}|${line.supplierKey}`;
     const list = historyMap.get(key) ?? [];
     list.push(line);
     historyMap.set(key, list);
   }
-  const alerts: { articleName: string; supplierName: string; previous: number; current: number; changePct: number; date: string }[] = [];
+  const alerts: {
+    articleName: string;
+    supplierName: string;
+    previous: number;
+    current: number;
+    changePct: number;
+    date: string;
+    recentQuantity: number;
+    impactEur: number;
+    genericArticle: boolean;
+    ingredientId: string | null;
+  }[] = [];
   for (const group of historyMap.values()) {
-    for (let i = 1; i < group.length; i += 1) {
-      const previous = decimal(group[i - 1]!.unitPriceNet);
-      const current = decimal(group[i]!.unitPriceNet);
-      const change = priceChangePct(current, previous);
-      if (change !== null && Math.abs(change) >= settings.priceAlertPct) {
-        alerts.push({
-          articleName: group[i]!.articleName,
-          supplierName: group[i]!.supplierName,
-          previous,
-          current,
-          changePct: change,
-          date: isoDate(group[i]!.documentDate),
-        });
-      }
-    }
+    const sample = group[0]!;
+    const ingredient = genericByKey.get(sample.articleKey);
+    const generic = ingredient?.genericArticle ?? detectGenericArticle({
+      name: sample.articleName,
+      prices: group.map((line) => decimal(line.unitPriceNet)),
+    });
+    if (generic && !showGeneric) continue;
+    const alert = buildSupplierPriceAlert(
+      group.map((line) => ({ date: isoDate(line.documentDate), price: decimal(line.unitPriceNet), quantity: decimal(line.quantity) })),
+      settings.priceAlertPct,
+    );
+    if (!alert) continue;
+    alerts.push({
+      articleName: sample.articleName,
+      supplierName: sample.supplierName,
+      previous: alert.previous,
+      current: alert.current,
+      changePct: alert.changePct,
+      date: alert.date,
+      recentQuantity: alert.recentQuantity,
+      impactEur: alert.impactEur,
+      genericArticle: generic,
+      ingredientId: ingredient?.id ?? null,
+    });
   }
-  const byArticle = new Map<string, { articleName: string; suppliers: { supplierName: string; lastPrice: number; lastDate: string }[] }>();
+  const byArticle = new Map<string, { articleName: string; genericArticle: boolean; ingredientId: string | null; suppliers: { supplierName: string; lastPrice: number; lastDate: string }[] }>();
   for (const line of lines) {
-    const current = byArticle.get(line.articleKey) ?? { articleName: line.articleName, suppliers: [] };
+    const ingredient = genericByKey.get(line.articleKey);
+    const current = byArticle.get(line.articleKey) ?? {
+      articleName: line.articleName,
+      genericArticle: ingredient?.genericArticle ?? false,
+      ingredientId: ingredient?.id ?? null,
+      suppliers: [],
+    };
     if (!current.suppliers.some((row) => row.supplierName === line.supplierName)) {
       current.suppliers.push({ supplierName: line.supplierName, lastPrice: decimal(line.unitPriceNet), lastDate: isoDate(line.documentDate) });
     }
@@ -861,7 +938,8 @@ export async function loadSupplierPricesBoard(actor: CurrentUser, filter: { arti
   return {
     settings,
     canImport: canManageSupplierSpending(actor.role),
-    lines: lines.map((line) => ({
+    showGeneric,
+    lines: lines.slice(0, 800).map((line) => ({
       id: line.id,
       date: isoDate(line.documentDate),
       warehouse: line.warehouse,
@@ -873,7 +951,8 @@ export async function loadSupplierPricesBoard(actor: CurrentUser, filter: { arti
       discountAmount: decimal(line.discountAmount),
       lineTotalNet: decimal(line.lineTotalNet),
     })),
-    alerts: alerts.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 50),
+    alerts: alerts.sort((a, b) => b.impactEur - a.impactEur),
+    articles: [...byArticle.values()].sort((a, b) => a.articleName.localeCompare(b.articleName, "hr")),
     comparisons: [...byArticle.values()].filter((row) => row.suppliers.length > 1),
   };
 }
@@ -1099,7 +1178,7 @@ export async function exportFoodCost(actor: CurrentUser, input: { grain: "week" 
 }
 
 export async function exportSupplierPrices(actor: CurrentUser) {
-  const board = await loadSupplierPricesBoard(actor, {});
+  const board = await loadSupplierPricesBoard(actor, { showGeneric: true });
   const bytes = buildXlsx([
     {
       name: "Cijene bez PDV-a",
@@ -1111,8 +1190,8 @@ export async function exportSupplierPrices(actor: CurrentUser) {
     {
       name: "Upozorenja",
       rows: [
-        ["Datum", "Artikl", "Dobavljač", "Prethodna (€)", "Nova (€)", "Promjena (%)"],
-        ...board.alerts.map((row) => [row.date, row.articleName, row.supplierName, row.previous, row.current, row.changePct]),
+        ["Datum", "Artikl", "Dobavljač", "Medijan 90 dana (€)", "Zadnja (€)", "Promjena (%)", "Količina 90 dana", "Učinak (€)", "Generički"],
+        ...board.alerts.map((row) => [row.date, row.articleName, row.supplierName, row.previous, row.current, row.changePct, row.recentQuantity, row.impactEur, row.genericArticle ? "da" : "ne"]),
       ],
     },
   ]);
