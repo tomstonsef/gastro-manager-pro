@@ -103,6 +103,18 @@ export function canImportItemSales(role: UserRole): boolean {
   return role === "OWNER" || role === "ADMIN";
 }
 
+export function canManagePhase3(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER";
+}
+
+export function canImportEInvoice(role: UserRole): boolean {
+  return canManageSupplierSpending(role);
+}
+
+export function canClockAid(role: UserRole): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MANAGER" || role === "EMPLOYEE";
+}
+
 export function canAssignRole(actor: UserRole, target: UserRole): boolean {
   if (actor === "OWNER") return true;
   if (actor === "ADMIN") return target !== "OWNER";

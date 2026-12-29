@@ -186,6 +186,9 @@ model Company {
   employeeWorkProfiles  EmployeeWorkProfile[]
   wasteEntries          WasteEntry[]
   purchaseOrders        PurchaseOrder[]
+  phase3Settings        Phase3Settings?
+  ingredientAllergens   IngredientAllergen[]
+  eInvoices             EInvoice[]
 }
 
 model Location {
@@ -1492,6 +1495,7 @@ model FoodIngredient {
   company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   recipeLines           RecipeLine[]
   wasteEntries          WasteEntry[]
+  allergens             IngredientAllergen[]
 
   @@unique([companyId, nameKey])
   @@index([companyId, groupName])
@@ -1796,4 +1800,115 @@ model PurchaseOrderLine {
 
   @@index([orderId, sortOrder])
   @@index([inventoryItemId])
+}
+
+enum EuAllergen {
+  GLUTEN
+  CRUSTACEANS
+  EGGS
+  FISH
+  PEANUTS
+  SOY
+  MILK
+  NUTS
+  CELERY
+  MUSTARD
+  SESAME
+  SULPHITES
+  LUPIN
+  MOLLUSCS
+}
+
+enum EInvoiceMatchStatus {
+  NEW
+  MATCHED_SPEND
+  MATCHED_RECEIPT
+  DUPLICATE
+  IMPORTED
+}
+
+enum EInvoiceDocumentType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+model Phase3Settings {
+  id                         String   @id @default(cuid())
+  companyId                  String   @unique
+  labourTargetPct            Decimal  @default(30) @db.Decimal(5, 2)
+  foodCostVarianceAlertEur   Decimal  @default(50) @db.Decimal(12, 2)
+  wasteAlertEur              Decimal  @default(30) @db.Decimal(12, 2)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  company                    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model IngredientAllergen {
+  id           String         @id @default(cuid())
+  companyId    String
+  ingredientId String
+  allergen     EuAllergen
+  createdAt    DateTime       @default(now())
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ingredient   FoodIngredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([ingredientId, allergen])
+  @@index([companyId, allergen])
+}
+
+model EInvoice {
+  id                    String               @id @default(cuid())
+  companyId             String
+  documentType          EInvoiceDocumentType @default(INVOICE)
+  supplierOib           String               @default("")
+  supplierName          String
+  invoiceNumber         String
+  issueDate             DateTime             @db.Date
+  dueDate               DateTime?            @db.Date
+  currency              String               @default("EUR")
+  netAmount             Decimal              @db.Decimal(12, 2)
+  vatAmount             Decimal              @db.Decimal(12, 2)
+  grossAmount           Decimal              @db.Decimal(12, 2)
+  xmlSha256             String
+  matchStatus           EInvoiceMatchStatus  @default(NEW)
+  matchedSpendId        String?
+  matchedReceiptId      String?
+  purchaseLinesImported Boolean              @default(false)
+  createdById           String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  company               Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines                 EInvoiceLine[]
+  vatSplits             EInvoiceVat[]
+
+  @@unique([companyId, xmlSha256])
+  @@unique([companyId, supplierOib, invoiceNumber, documentType])
+  @@index([companyId, issueDate])
+  @@index([companyId, matchStatus])
+}
+
+model EInvoiceLine {
+  id           String   @id @default(cuid())
+  invoiceId    String
+  lineIndex    Int
+  articleName  String
+  quantity     Decimal  @db.Decimal(12, 4)
+  unitPriceNet Decimal  @db.Decimal(12, 4)
+  lineTotalNet Decimal  @db.Decimal(12, 2)
+  vatRatePct   Decimal  @db.Decimal(5, 2)
+  vatAmount    Decimal  @db.Decimal(12, 2)
+  invoice      EInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, lineIndex])
+}
+
+model EInvoiceVat {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  vatRatePct    Decimal  @db.Decimal(5, 2)
+  taxableAmount Decimal  @db.Decimal(12, 2)
+  taxAmount     Decimal  @db.Decimal(12, 2)
+  invoice       EInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
 }

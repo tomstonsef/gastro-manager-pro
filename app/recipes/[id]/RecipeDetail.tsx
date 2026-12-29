@@ -64,7 +64,7 @@ export function RecipeDetail({ detail }: { detail: Detail }) {
 
   return (
     <div className="wolt-page">
-      <p className="lead"><Link href="/recipes">Natrag na recepture</Link></p>
+      <p className="lead"><Link href="/recipes">Natrag na recepture</Link> · <Link href="/allergens">Alergeni jela</Link></p>
       <h1 className="page-title">{detail.recipe.name}</h1>
       <p className="lead">Iznosi su bez PDV-a. Prodajna cijena s PDV-om pretvara se stopom {detail.recipe.vatRatePct.toString()} %.</p>
       {error ? <div className="form-error">{error}</div> : null}

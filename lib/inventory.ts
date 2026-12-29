@@ -267,6 +267,18 @@ export async function saveStocktakeCounts(actor: CurrentUser, id: string, counts
   );
 }
 
+export async function saveStocktakeCountPartial(actor: CurrentUser, id: string, lineId: string, countedQuantity: number) {
+  assertWriter(actor);
+  const stocktake = await getStocktake(actor, id);
+  if (!stocktake || stocktake.status !== "DRAFT") throw new InventoryError("Inventura nije otvorena.");
+  const line = stocktake.lines.find((row) => row.id === lineId);
+  if (!line) throw new InventoryError("Stavka inventure nije pronađena.");
+  await prisma.stocktakeLine.update({
+    where: { id: line.id },
+    data: { countedQuantity: countedQuantity.toFixed(3) },
+  });
+}
+
 export async function finalizeStocktake(actor: CurrentUser, id: string) {
   assertWriter(actor);
   await prisma.$transaction(async (tx) => {
