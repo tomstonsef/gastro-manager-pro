@@ -91,8 +91,8 @@ test("wolt contribution subtracts commission, fees and theoretical food cost", (
 });
 
 test("manual SQL and nav labels exist for phase 2", () => {
-  const migration = readFileSync(new URL("../prisma/migrations/20261229190000_phase2_ops/migration.sql", import.meta.url));
-  const sql = readFileSync(new URL("../prisma/manual/20261229190000_phase2_ops.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../prisma/migrations/20261229200000_phase2_ops/migration.sql", import.meta.url));
+  const sql = readFileSync(new URL("../prisma/manual/20261229200000_phase2_ops.sql", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
   const checksum = createHash("sha256").update(migration).digest("hex");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS "WasteEntry"/);

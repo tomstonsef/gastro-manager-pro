@@ -31,7 +31,7 @@ export default async function RosterPlanPage({
     );
   } catch (error) {
     if (isMissingRelation(error)) {
-      return <StatusCard eyebrow="MIGRACIJA" title="Plan rada čeka bazu." body="Primijenite ručni SQL prisma/manual/20261229190000_phase2_ops.sql u Supabase SQL editoru. Raspored i dalje radi." href="/schedule" action="Otvori raspored" />;
+      return <StatusCard eyebrow="MIGRACIJA" title="Plan rada čeka bazu." body="Primijenite ručni SQL prisma/manual/20261229200000_phase2_ops.sql u Supabase SQL editoru. Raspored i dalje radi." href="/schedule" action="Otvori raspored" />;
     }
     if (isDatabaseUnavailable(error)) {
       logDatabaseError("roster-plan", error);

@@ -4,7 +4,7 @@ export { formatEur, formatIsoHr };
 
 export const PHASE2_UNAUTH = "Prijava je obavezna.";
 export const PHASE2_FORBIDDEN = "Nemate ovlast za ovaj modul.";
-export const PHASE2_SQL_PATH = "prisma/manual/20261229190000_phase2_ops.sql";
+export const PHASE2_SQL_PATH = "prisma/manual/20261229200000_phase2_ops.sql";
 export const PHASE2_MIGRATION_HINT = `Primijenite ručni SQL ${PHASE2_SQL_PATH} u Supabase SQL editoru.`;
 
 export const DEFAULT_LABOUR_TARGET_PCT = 30;

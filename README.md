@@ -94,7 +94,7 @@ Stranica `/weekly-result` prikazuje tjednu dobit i gubitak po ISO tjednima (pone
 
 ## Faza 2: prognoza, raspored, narudžbe, otpad i Wolt zarada
 
-Faza 2 dodaje `/forecast`, `/roster-plan`, `/orders`, `/waste` i `/wolt/profit`. Iznosi su neto, bez PDV-a. Prognoza koristi ponderirani prosjek istih dana u tjednu, mjesečni indeks, hrvatske praznike i splitsku sezonu te uspoređuje prognozu sa stvarnim prometom (MAPE). Plan rada uspoređuje planirane sate i trošak rada s prognozom, uz cilj 30 %. Raspored samo upozorava na Zakon o radu i ne blokira unos. Evidencija ostaje po Pravilniku NN 55/24. Narudžbenice imaju nacrt, odobrenje i PDF. Sustav ih nikad ne šalje dobavljaču sam. Ručni SQL je `prisma/manual/20261229190000_phase2_ops.sql`. Dok SQL nije primijenjen, novi moduli pokazuju uputu, a ostatak aplikacije radi.
+Faza 2 dodaje `/forecast`, `/roster-plan`, `/orders`, `/waste` i `/wolt/profit`. Iznosi su neto, bez PDV-a. Prognoza koristi ponderirani prosjek istih dana u tjednu, mjesečni indeks, hrvatske praznike i splitsku sezonu te uspoređuje prognozu sa stvarnim prometom (MAPE). Plan rada uspoređuje planirane sate i trošak rada s prognozom, uz cilj 30 %. Raspored samo upozorava na Zakon o radu i ne blokira unos. Evidencija ostaje po Pravilniku NN 55/24. Narudžbenice imaju nacrt, odobrenje i PDF. Sustav ih nikad ne šalje dobavljaču sam. Ručni SQL je `prisma/manual/20261229200000_phase2_ops.sql`. Dok SQL nije primijenjen, novi moduli pokazuju uputu, a ostatak aplikacije radi.
 
 ## Recepture, food cost i cijene dobavljača
 

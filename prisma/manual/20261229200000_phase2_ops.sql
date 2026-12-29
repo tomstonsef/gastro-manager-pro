@@ -1,7 +1,7 @@
 -- Phase 2: forecast settings, par levels, labour profiles, waste log, purchase orders.
 -- Additive. Safe before deploy. Enables RLS on the new tables without policies or FORCE.
 -- Records the Prisma migration if missing.
--- Alternative: npx prisma migrate resolve --applied 20261229190000_phase2_ops
+-- Alternative: npx prisma migrate resolve --applied 20261229200000_phase2_ops
 -- Does not insert forecasts, waste, purchase orders or employee dates of birth.
 -- Owner applies this file in the Supabase SQL editor. Do not import production data from CI.
 -- Purchase orders are never sent to suppliers automatically.
@@ -147,5 +147,5 @@ ALTER TABLE "PurchaseOrder" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "PurchaseOrderLine" ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count")
-SELECT gen_random_uuid()::text, 'eaeb17d32bb1de43f959a3ddc419a00b6fd641b8c5db6662aaf2b8dd5f1a7c10', NOW(), '20261229190000_phase2_ops', NULL, NULL, NOW(), 1
-WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = '20261229190000_phase2_ops');
+SELECT gen_random_uuid()::text, 'eaeb17d32bb1de43f959a3ddc419a00b6fd641b8c5db6662aaf2b8dd5f1a7c10', NOW(), '20261229200000_phase2_ops', NULL, NULL, NOW(), 1
+WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = '20261229200000_phase2_ops');
