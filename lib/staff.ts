@@ -18,6 +18,7 @@ import {
 } from "@/lib/membership-locations";
 import { eurosToCents } from "@/lib/money";
 import { canAssignRole, canEditMember, canManageCompany, canManageEmployees, canSeeSalary } from "@/lib/permissions";
+import { loadDateOfBirth, saveDateOfBirth } from "@/lib/phase2";
 import { prisma } from "@/lib/prisma";
 import { ROLE_LABELS } from "@/lib/roles";
 
@@ -209,6 +210,7 @@ export async function getEmployee(actor: CurrentUser, userId: string) {
     phone: employee.phone ?? "",
     jobTitle: employee.jobTitle ?? "",
     oib: employee.oib ?? "",
+    dateOfBirth: await loadDateOfBirth(actor.companyId, employee.id),
     contractType: employee.contractType ?? "",
     salaryCents: canSeeSalary(actor.role) ? employee.salaryCents : null,
     startedOn: employee.startedOn,
@@ -300,6 +302,7 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
   }
 
   const pinHash = input.pin ? await bcrypt.hash(input.pin, 12) : undefined;
+  const dateOfBirth = input.dateOfBirth || null;
   const data = {
     fullName: input.fullName,
     email: input.email || null,
@@ -361,6 +364,7 @@ export async function saveEmployee(actor: CurrentUser, userId: string | null, in
       });
       return user.id;
     });
+    await saveDateOfBirth(actor, saved, dateOfBirth);
     return saved;
   } catch (error) {
     if (error instanceof StaffError) throw error;

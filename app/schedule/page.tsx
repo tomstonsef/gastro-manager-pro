@@ -9,6 +9,7 @@ import { isAuthSecretError, isDatabaseUnavailable, logDatabaseError } from "@/li
 import { listShifts, listSwaps, locationsFor, peopleForLocation } from "@/lib/ops";
 import { SHIFT_LABELS, addIsoDays, daysUntil, mondayOf, monthBounds, zagrebDay, zagrebTime } from "@/lib/ops-rules";
 import { canManageEmployees } from "@/lib/permissions";
+import { loadLabourWarnings } from "@/lib/roster-plan";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       peopleForLocation(user),
     ]);
     const visible = shifts.filter((shift) => days.includes(zagrebDay(shift.startsAt)));
+    const labourWarnings = manager ? await loadLabourWarnings(user, from, to).catch(() => []) : [];
     return (
       <AppShell user={user} active="schedule" crumb="Raspored">
         <div className="welcome">
@@ -53,6 +55,17 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           </div>
         </div>
         {error ? <div className="form-error">{error}</div> : null}
+        {labourWarnings.length > 0 ? (
+          <section className="history" aria-label="Upozorenja Zakona o radu">
+            <h2>Upozorenja Zakona o radu</h2>
+            <p className="lead">Upozorenja ne blokiraju unos smjene. Evidencija radnog vremena ostaje po Pravilniku NN 55/24. <Link href="/roster-plan">Plan rada i prognoza</Link></p>
+            <ul className="alert-list">
+              {labourWarnings.slice(0, 12).map((warning, index) => (
+                <li key={`${warning.userId}-${warning.code}-${index}`} className="alert-item">{warning.message}</li>
+              ))}
+            </ul>
+          </section>
+        ) : manager ? <p className="lead">Nema upozorenja Zakona o radu za prikazano razdoblje. <Link href="/roster-plan">Plan rada i prognoza</Link></p> : null}
         {manager ? <NewShiftForm locations={locations} people={people} date={startIso} /> : null}
         <div className={monthView ? "stack" : "week-grid"}>
           {days.map((day) => (

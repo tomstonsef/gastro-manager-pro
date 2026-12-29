@@ -181,6 +181,11 @@ model Company {
   remarisArticles       RemarisArticle[]
   remarisItemSales      RemarisItemSale[]
   purchaseLines         PurchaseLine[]
+  phase2Settings        Phase2Settings?
+  inventoryParLevels    InventoryParLevel[]
+  employeeWorkProfiles  EmployeeWorkProfile[]
+  wasteEntries          WasteEntry[]
+  purchaseOrders        PurchaseOrder[]
 }
 
 model Location {
@@ -222,6 +227,9 @@ model Location {
   fixedCosts            FixedCost[]
   payrollMonthOverrides PayrollMonthOverride[]
   remarisItemSales      RemarisItemSale[]
+  inventoryParLevels    InventoryParLevel[]
+  wasteEntries          WasteEntry[]
+  purchaseOrders        PurchaseOrder[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -283,6 +291,11 @@ model User {
   createdRemarisDailySales RemarisDailySales[] @relation("RemarisDailySalesAuthor")
   createdFixedCosts      FixedCost[] @relation("FixedCostAuthor")
   createdPayrollOverrides PayrollMonthOverride[] @relation("PayrollOverrideAuthor")
+  workProfile            EmployeeWorkProfile?
+  wasteEntries           WasteEntry[] @relation("WasteAuthor")
+  createdPurchaseOrders  PurchaseOrder[] @relation("PurchaseOrderAuthor")
+  approvedPurchaseOrders PurchaseOrder[] @relation("PurchaseOrderApprover")
+  sentPurchaseOrders     PurchaseOrder[] @relation("PurchaseOrderSender")
 }
 
 model Membership {
@@ -598,6 +611,7 @@ model Supplier {
   financeEntries FinanceEntry[]
   goodsReceipts  GoodsReceipt[]
   remarisSpends  RemarisSupplierSpend[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -624,6 +638,9 @@ model InventoryItem {
   movements          StockMovement[]
   stocktakeLines     StocktakeLine[]
   receiptItems       GoodsReceiptItem[]
+  parLevel           InventoryParLevel?
+  wasteEntries       WasteEntry[]
+  purchaseOrderLines PurchaseOrderLine[]
 
   @@index([companyId, locationId])
   @@index([companyId, category])
@@ -1474,6 +1491,7 @@ model FoodIngredient {
   updatedAt             DateTime               @updatedAt
   company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   recipeLines           RecipeLine[]
+  wasteEntries          WasteEntry[]
 
   @@unique([companyId, nameKey])
   @@index([companyId, groupName])
@@ -1502,6 +1520,7 @@ model Recipe {
   lines              RecipeLine[]
   usedInLines        RecipeLine[] @relation("SubRecipeLines")
   articleMaps        RemarisArticleMap[]
+  wasteEntries       WasteEntry[]
 
   @@unique([companyId, brandKey, name])
   @@index([companyId, kind])
@@ -1632,4 +1651,149 @@ model PurchaseLine {
   @@index([companyId, documentDate])
   @@index([companyId, articleKey, documentDate])
   @@index([companyId, supplierKey, articleKey])
+}
+
+enum WasteReason {
+  ISTEKLO
+  PRIPREMA
+  POVRAT
+  KVAR
+  OSTALO
+}
+
+enum WasteItemKind {
+  INGREDIENT
+  DISH
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  MANUALLY_SENT
+  CANCELLED
+}
+
+model Phase2Settings {
+  id                         String   @id @default(cuid())
+  companyId                  String   @unique
+  labourTargetPct            Decimal  @default(30) @db.Decimal(5, 2)
+  employerContributionPct    Decimal  @default(16.50) @db.Decimal(5, 2)
+  monthlyHours               Decimal  @default(174) @db.Decimal(6, 2)
+  weeklyHourLimit            Decimal  @default(50) @db.Decimal(5, 2)
+  yearlyOvertimeLimit        Int      @default(180)
+  collectiveAgreementOvertime Boolean @default(false)
+  orderHorizonDays           Int      @default(7)
+  commissionAlertPp          Decimal  @default(1) @db.Decimal(5, 2)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  company                    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model InventoryParLevel {
+  id          String        @id @default(cuid())
+  companyId   String
+  locationId  String
+  itemId      String        @unique
+  parQuantity Decimal       @db.Decimal(12, 3)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location    Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  item        InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, locationId])
+}
+
+model EmployeeWorkProfile {
+  id          String    @id @default(cuid())
+  companyId   String
+  userId      String    @unique
+  dateOfBirth DateTime? @db.Date
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model WasteEntry {
+  id               String         @id @default(cuid())
+  companyId        String
+  locationId       String
+  occurredOn       DateTime       @db.Date
+  itemKind         WasteItemKind
+  ingredientId     String?
+  recipeId         String?
+  inventoryItemId  String?
+  name             String
+  quantity         Decimal        @db.Decimal(12, 3)
+  unit             String
+  reason           WasteReason
+  netCost          Decimal        @db.Decimal(12, 2)
+  note             String?
+  createdById      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location         Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  ingredient       FoodIngredient? @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+  recipe           Recipe?        @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  inventoryItem    InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  createdBy        User?          @relation("WasteAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, occurredOn])
+  @@index([locationId, occurredOn])
+  @@index([companyId, reason])
+}
+
+model PurchaseOrder {
+  id              String              @id @default(cuid())
+  companyId       String
+  locationId      String
+  supplierId      String?
+  supplierName    String
+  orderNumber     String
+  status          PurchaseOrderStatus @default(DRAFT)
+  neededBy        DateTime?           @db.Date
+  notes           String?
+  totalNet        Decimal             @default(0) @db.Decimal(12, 2)
+  createdById     String?
+  approvedById    String?
+  approvedAt      DateTime?
+  manualSentById  String?
+  manualSentAt    DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location        Location            @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  supplier        Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdBy       User?               @relation("PurchaseOrderAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy      User?               @relation("PurchaseOrderApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  manualSentBy    User?               @relation("PurchaseOrderSender", fields: [manualSentById], references: [id], onDelete: SetNull)
+  lines           PurchaseOrderLine[]
+
+  @@unique([companyId, orderNumber])
+  @@index([companyId, status])
+  @@index([locationId, createdAt])
+  @@index([supplierId])
+}
+
+model PurchaseOrderLine {
+  id               String         @id @default(cuid())
+  orderId          String
+  inventoryItemId  String?
+  name             String
+  unit             String
+  quantity         Decimal        @db.Decimal(12, 3)
+  unitPriceNet     Decimal        @db.Decimal(12, 4)
+  lineNet          Decimal        @db.Decimal(12, 2)
+  reason           String?
+  sortOrder        Int            @default(0)
+  order            PurchaseOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  inventoryItem    InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, sortOrder])
+  @@index([inventoryItemId])
 }

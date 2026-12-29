@@ -28,6 +28,7 @@ export const employeeSchema = z.object({
   pin: z.string().regex(/^$|^\d{4,6}$/),
   status: z.enum(membershipStates),
   oib: z.string().trim().max(11).optional().default(""),
+  dateOfBirth: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/).optional().default(""),
 }).superRefine((value, ctx) => {
   const ids = [...(value.locationIds ?? []), value.locationId ?? ""].map((id) => id.trim()).filter(Boolean);
   if (ids.length === 0) {
@@ -64,6 +65,7 @@ export function readEmployeeForm(form: FormData) {
     pin: form.get("pin") ?? "",
     status: form.get("status") ?? "ACTIVE",
     oib: form.get("oib") ?? "",
+    dateOfBirth: form.get("dateOfBirth") ?? "",
   });
 }
 
@@ -90,6 +92,7 @@ export function readEmployeePayload(input: unknown) {
     pin: body.pin ?? "",
     status: body.status ?? "ACTIVE",
     oib: body.oib ?? "",
+    dateOfBirth: body.dateOfBirth ?? "",
   });
 }
 
