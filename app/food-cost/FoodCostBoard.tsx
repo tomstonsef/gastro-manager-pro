@@ -47,7 +47,7 @@ export function FoodCostBoard({ report }: { report: Report }) {
         <div className="stat"><span>STVARNI</span><strong>{formatEur(report.actualCost)}</strong><small>{formatHrPct(report.actualPct)}</small></div>
         <div className="stat"><span>ODSTUPANJE</span><strong>{formatEur(report.varianceEur)}</strong><small>{report.variancePp === null ? "—" : `${report.variancePp.toLocaleString("hr-HR")} p.p.`}</small></div>
       </div>
-      <p className="lead">Nabava neto {formatEur(report.purchasesNet)}. {report.hasStock ? `Promjena zalihe ${formatEur(report.stockChange)}.` : "Nema dvije zaključene inventure za korekciju zalihe."} Mapirano {report.mappedQty}, nemapirano {report.unmappedQty}.</p>
+      <p className="lead">Nabava neto {formatEur(report.purchasesNet)}. {report.hasStock ? `Promjena zalihe ${formatEur(report.stockChange)}.` : "Nema dvije zaključene inventure za korekciju zalihe."} Otpad bez PDV-a {formatEur(report.wasteNet ?? 0)}. {report.hasStock ? "Otpad je već u korekciji zalihe." : `Neobjašnjeno odstupanje nakon otpada ${formatEur(report.unexplainedVarianceEur ?? report.varianceEur)}.`} Mapirano {report.mappedQty}, nemapirano {report.unmappedQty}.</p>
       <div className="table-wrap">
         <table className="data-table">
           <thead><tr><th>Grupa namirnica</th><th>Teoretski bez PDV-a</th><th>Stvarni bez PDV-a</th><th>Odstupanje</th></tr></thead>

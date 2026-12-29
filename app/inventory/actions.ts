@@ -75,6 +75,7 @@ export async function saveItemAction(form: FormData) {
       supplierId: String(form.get("supplierId") ?? ""),
       locationId: String(form.get("locationId") ?? ""),
       isActive: form.get("isActive") === "on" || !form.get("id"),
+      parQuantity: String(form.get("parQuantity") ?? "").trim() ? parseQuantity(String(form.get("parQuantity") ?? "")) : null,
     });
   } catch (error) {
     if (error instanceof InventoryError) fail("/inventory", error.message);

@@ -4,6 +4,7 @@ import type { CurrentUser } from "@/lib/auth";
 import { canManageInventory } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { applyDelta, isLowStock, movementDelta, roundQty, stocktakeDelta, type MovementKindName } from "@/lib/inventory-rules";
+import { loadParMap, saveParLevel } from "@/lib/phase2";
 
 export class InventoryError extends Error {
   constructor(message: string) {
@@ -58,10 +59,12 @@ export async function listItems(actor: CurrentUser, filter: { q?: string; catego
     include: { location: { select: { name: true } }, supplier: { select: { name: true } } },
     orderBy: { name: "asc" },
   });
+  const parMap = await loadParMap(actor.companyId);
   const mapped = items.map((item) => ({
     ...item,
     quantityNumber: qty(item.quantity),
     minNumber: qty(item.minQuantity),
+    parNumber: parMap.get(item.id) ?? null,
     low: isLowStock(qty(item.quantity), qty(item.minQuantity)),
   }));
   return filter.low ? mapped.filter((item) => item.low) : mapped;
@@ -88,6 +91,7 @@ export async function saveItem(actor: CurrentUser, input: {
   supplierId: string;
   locationId: string;
   isActive: boolean;
+  parQuantity?: number | null;
 }) {
   assertWriter(actor);
   await ownLocation(actor, input.locationId);
@@ -111,9 +115,11 @@ export async function saveItem(actor: CurrentUser, input: {
     if (!current) throw new InventoryError("Artikl nije pronađen.");
     inScope(actor, current.locationId);
     await prisma.inventoryItem.update({ where: { id: current.id }, data });
+    if (input.parQuantity !== undefined) await saveParLevel(actor, current.id, input.locationId, input.parQuantity);
     return current.id;
   }
   const created = await prisma.inventoryItem.create({ data: { ...data, companyId: actor.companyId, quantity: "0.000" } });
+  if (input.parQuantity !== undefined) await saveParLevel(actor, created.id, input.locationId, input.parQuantity);
   return created.id;
 }
 

@@ -73,6 +73,7 @@ export default async function EditEmployeePage({
             phone: employee.phone,
             jobTitle: employee.jobTitle,
             oib: employee.oib,
+            dateOfBirth: employee.dateOfBirth,
             locationId: employee.locationId,
             locationIds: employee.locationIds,
             role: employee.role,

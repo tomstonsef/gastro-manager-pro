@@ -76,6 +76,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
               <select name="unit" defaultValue={editing?.unit ?? "kg"}>{UNITS.map((unit) => <option key={unit}>{unit}</option>)}</select>
             </label>
             <label>Minimalna zaliha<input name="minQuantity" defaultValue={editing ? String(editing.minNumber) : "0"} inputMode="decimal" /></label>
+            <label>Par zaliha <span className="optional">neobavezno, cilj narudžbe</span><input name="parQuantity" defaultValue={editing?.parNumber ? String(editing.parNumber) : ""} inputMode="decimal" /></label>
             <label>Zadnja nabavna cijena (EUR) <span className="optional">neobavezno</span><input name="price" inputMode="decimal" defaultValue={editing ? centsToEuros(editing.lastUnitPriceCents) : ""} /></label>
             <label>Lokacija
               <select name="locationId" required defaultValue={editing?.locationId ?? locations[0]?.id ?? ""}>{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select>

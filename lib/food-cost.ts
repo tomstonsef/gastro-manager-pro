@@ -102,7 +102,7 @@ async function ensureSettings(companyId: string): Promise<FoodCostSettingsView> 
   };
 }
 
-async function loadRecipeGraph(companyId: string) {
+export async function loadRecipeGraph(companyId: string) {
   const [recipes, ingredients] = await Promise.all([
     prisma.recipe.findMany({
       where: { companyId },
@@ -1055,6 +1055,13 @@ export async function loadFoodCostReport(actor: CurrentUser, input: {
   const closing = [...stocktakes].reverse().find((take) => take.finalizedAt && isoDate(take.finalizedAt) <= range.to);
   const hasStock = Boolean(opening && closing && opening.id !== closing.id);
   const stockChange = hasStock ? roundMoney(stockValue(opening) - stockValue(closing)) : 0;
+  let wasteNet = 0;
+  try {
+    const { wasteNetForRange } = await import("@/lib/waste");
+    wasteNet = await wasteNetForRange(actor.companyId, range.from, range.to, locationId);
+  } catch (error) {
+    if (!isMissingRelation(error)) throw error;
+  }
   const actualCost = roundMoney(purchasesNet + stockChange);
 
   const actualByGroup = new Map<string, number>();
@@ -1084,6 +1091,8 @@ export async function loadFoodCostReport(actor: CurrentUser, input: {
     purchasesNet,
     stockChange,
     hasStock,
+    wasteNet,
+    unexplainedVarianceEur: roundMoney(actualCost - theoreticalCost - (hasStock ? 0 : wasteNet)),
     varianceEur: roundMoney(actualCost - theoreticalCost),
     theoreticalPct,
     actualPct,

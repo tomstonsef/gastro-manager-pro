@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Percent, Receipt, Settings, ShieldAlert, ShoppingCart, Tags, TrendingUp, Users, Wallet } from "lucide-react";
+import { Bike, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileArchive, LayoutDashboard, MapPin, Package, PackageCheck, Palmtree, Percent, Receipt, Settings, ShieldAlert, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Users, Wallet } from "lucide-react";
 import { BrandLockup } from "@/components/ZapMark";
 import { logoSrc } from "@/lib/brand";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { CurrentUser } from "@/lib/auth";
-import { canExportAccounting, canManageCompany, canManageEmployees, canManageFinance, canManageFoodCost, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
+import { canExportAccounting, canLogWaste, canManageCompany, canManageEmployees, canManageFinance, canManageFoodCost, canManagePhase2Ops, canManageSlinavci, canManageSupplierSpending, canManageWolt } from "@/lib/permissions";
 import { initials, ROLE_LABELS } from "@/lib/roles";
 
 export function AppShell({
@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices" | "forecast" | "roster" | "orders" | "waste" | "woltprofit";
   crumb: string;
   children: ReactNode;
 }) {
@@ -28,6 +28,8 @@ export function AppShell({
   const spending = canManageSupplierSpending(user.role);
   const weekly = canManageFinance(user.role);
   const food = canManageFoodCost(user.role);
+  const ops = canManagePhase2Ops(user.role);
+  const waste = canLogWaste(user.role);
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -103,6 +105,29 @@ export function AppShell({
             </Link>
           </>
         ) : null}
+        {ops ? (
+          <>
+            <Link className={active === "forecast" ? "nav-item active" : "nav-item"} href="/forecast" aria-current={active === "forecast" ? "page" : undefined}>
+              <TrendingUp size={18} /> Prognoza prodaje
+            </Link>
+            <Link className={active === "roster" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/roster-plan" aria-current={active === "roster" ? "page" : undefined}>
+              <CalendarDays size={18} /> Raspored i prognoza
+            </Link>
+            <Link className={active === "orders" ? "nav-item active" : "nav-item"} href="/orders" aria-current={active === "orders" ? "page" : undefined}>
+              <Truck size={18} /> Narudžbe
+            </Link>
+          </>
+        ) : null}
+        {waste ? (
+          <Link className={active === "waste" ? "nav-item active" : "nav-item"} href="/waste" aria-current={active === "waste" ? "page" : undefined}>
+            <Trash2 size={18} /> Otpad
+          </Link>
+        ) : null}
+        {wolt ? (
+          <Link className={active === "woltprofit" ? "nav-item nav-item-wrap active" : "nav-item nav-item-wrap"} href="/wolt/profit" aria-current={active === "woltprofit" ? "page" : undefined}>
+            <Bike size={18} /> Wolt zarada
+          </Link>
+        ) : null}
         <Link className={active === "haccp" ? "nav-item active" : "nav-item"} href="/haccp" aria-current={active === "haccp" ? "page" : undefined}>
           <ClipboardCheck size={18} /> HACCP
         </Link>
@@ -173,6 +198,11 @@ export function AppShell({
           {food ? <Link href="/item-sales">Artikli</Link> : null}
           {food ? <Link href="/food-cost">Food cost</Link> : null}
           {food ? <Link href="/supplier-prices">Cijene</Link> : null}
+          {ops ? <Link href="/forecast">Prognoza</Link> : null}
+          {ops ? <Link href="/roster-plan">Plan rada</Link> : null}
+          {ops ? <Link href="/orders">Narudžbe</Link> : null}
+          {waste ? <Link href="/waste">Otpad</Link> : null}
+          {wolt ? <Link href="/wolt/profit">Wolt zarada</Link> : null}
           <Link href="/haccp">HACCP</Link>
           <Link href="/compliance">Rokovi</Link>
           <Link href="/finance">Financije</Link>
