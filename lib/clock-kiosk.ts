@@ -1,5 +1,6 @@
 import "server-only";
 import bcrypt from "bcryptjs";
+import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import type { CurrentUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -21,6 +22,7 @@ import {
   type ClockPayload,
 } from "@/lib/clock-crypto";
 import {
+  CLOCK_PIN_COMPANY_MAX,
   CLOCK_PIN_IP_MAX,
   CLOCK_PIN_IP_WINDOW_MS,
   CLOCK_PIN_LOCKOUT_MS,
@@ -28,6 +30,7 @@ import {
   clockConfirmation,
   nextClockKind,
 } from "@/lib/clock-kiosk-rules";
+import { parseZagrebInput, zagrebDayRange, zagrebLocalToDate } from "@/lib/clock-time";
 import { isMissingRelation } from "@/lib/errors";
 import { countRecentFailures, recordAttempt } from "@/lib/attempts";
 import { resolveAuthSecret } from "@/lib/auth-secret";
@@ -37,6 +40,8 @@ import { addIsoDays, mondayOf, zagrebDay, zagrebTime } from "@/lib/ops-rules";
 import { canManageCompany, canManageEmployees } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { utcDate } from "@/lib/phase2-rules";
+
+type Db = typeof prisma | Prisma.TransactionClient;
 
 export class ClockKioskError extends Error {
   constructor(message: string) {
@@ -133,6 +138,10 @@ export async function issueKioskQr(device: { id: string; companyId: string; loca
   assertKey();
   const nonce = newNonce();
   const exp = Date.now() + CLOCK_QR_TTL_MS;
+  // Expired nonces are useless; drop anything older than an hour so the table stays small.
+  await prisma.clockQrNonce.deleteMany({
+    where: { deviceId: device.id, expiresAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
+  });
   await prisma.clockQrNonce.create({
     data: {
       companyId: device.companyId,
@@ -150,13 +159,16 @@ async function consumeNonce(ticketToken: string) {
   const ticket = verifyQrTicket(ticketToken);
   if (!ticket) throw new ClockKioskError("QR kod je istekao. Skenirajte novi kod.");
   const row = await prisma.clockQrNonce.findUnique({ where: { nonceHash: hashSecret(ticket.nonce) } });
-  if (!row || row.usedAt || row.expiresAt.getTime() < Date.now()) {
-    throw new ClockKioskError("QR kod je već iskorišten ili istekao.");
-  }
+  if (!row) throw new ClockKioskError("QR kod je već iskorišten ili istekao.");
   if (row.deviceId !== ticket.deviceId || row.locationId !== ticket.locationId) {
     throw new ClockKioskError("QR kod ne odgovara ovom kiosku.");
   }
-  await prisma.clockQrNonce.update({ where: { id: row.id }, data: { usedAt: new Date() } });
+  // Conditional update: only one concurrent request can flip usedAt from null.
+  const claimed = await prisma.clockQrNonce.updateMany({
+    where: { id: row.id, usedAt: null, expiresAt: { gt: new Date() } },
+    data: { usedAt: new Date() },
+  });
+  if (claimed.count !== 1) throw new ClockKioskError("QR kod je već iskorišten ili istekao.");
   return ticket;
 }
 
@@ -165,12 +177,14 @@ async function findUserByPin(companyId: string, pin: string) {
     where: { companyId, status: "ACTIVE" },
     include: { user: { select: { id: true, pinHash: true, failedPinAttempts: true, pinLockedUntil: true, fullName: true } } },
   });
-  const matches = [];
+  // One person can hold several memberships in the same company; count them once.
+  const seen = new Map<string, (typeof memberships)[number]["user"]>();
   for (const membership of memberships) {
-    if (await bcrypt.compare(pin, membership.user.pinHash)) matches.push(membership.user);
+    if (seen.has(membership.user.id)) continue;
+    if (await bcrypt.compare(pin, membership.user.pinHash)) seen.set(membership.user.id, membership.user);
   }
-  if (matches.length !== 1) return null;
-  return matches[0]!;
+  if (seen.size !== 1) return null;
+  return [...seen.values()][0]!;
 }
 
 async function assertPinRateLimit(ip: string, userId?: string) {
@@ -185,8 +199,10 @@ async function assertPinRateLimit(ip: string, userId?: string) {
   return ipHash;
 }
 
-async function recordPinFailure(ipHash: string, userId?: string) {
-  await recordAttempt({ ipHash, kind: "CLOCK_PIN", success: false, userId });
+async function recordPinFailure(keys: string[], userId?: string) {
+  for (const ipHash of keys) {
+    await recordAttempt({ ipHash, kind: "CLOCK_PIN", success: false, userId });
+  }
   if (!userId) return;
   const user = await prisma.user.update({
     where: { id: userId },
@@ -217,7 +233,9 @@ async function writeClockEvent(input: {
   createdById?: string | null;
   supersedesId?: string | null;
   version?: number;
+  db?: Db;
 }) {
+  const db: Db = input.db ?? prisma;
   const key = requireClockKey();
   const payload: ClockPayload = {
     userId: input.userId,
@@ -232,9 +250,9 @@ async function writeClockEvent(input: {
   };
   const sealed = encryptClockPayload(payload, key);
   if (input.supersedesId) {
-    await prisma.clockEvent.update({ where: { id: input.supersedesId }, data: { isCurrent: false } });
+    await db.clockEvent.update({ where: { id: input.supersedesId }, data: { isCurrent: false } });
   }
-  return prisma.clockEvent.create({
+  return db.clockEvent.create({
     data: {
       companyId: input.companyId,
       locationId: input.locationId,
@@ -265,18 +283,21 @@ export async function punchClock(input: {
 }) {
   assertKey();
   if (!/^\d{4,6}$/.test(input.pin)) throw new ClockKioskError("PIN mora imati 4 do 6 znamenki.");
+  // A phone QR is spent before the PIN is checked, so each scanned code allows one attempt.
   if (input.source === "PHONE_QR") {
     if (!input.qrToken) throw new ClockKioskError("Nedostaje QR kod.");
-    const ticket = verifyQrTicket(input.qrToken);
-    if (!ticket) throw new ClockKioskError("QR kod je istekao. Skenirajte novi kod.");
+    await consumeNonce(input.qrToken);
   }
   const ipHash = await assertPinRateLimit(input.ip);
+  const companyKey = hashIp(`company:${input.companyId}`, resolveAuthSecret());
+  if ((await countRecentFailures(companyKey, "CLOCK_PIN", CLOCK_PIN_IP_WINDOW_MS)) >= CLOCK_PIN_COMPANY_MAX) {
+    throw new ClockKioskError("Previše pokušaja. Pričekajte 15 minuta.");
+  }
   const user = await findUserByPin(input.companyId, input.pin);
   if (!user) {
-    await recordPinFailure(ipHash);
+    await recordPinFailure([ipHash, companyKey]);
     throw new ClockKioskError("PIN nije ispravan.");
   }
-  if (input.source === "PHONE_QR" && input.qrToken) await consumeNonce(input.qrToken);
   await assertPinRateLimit(input.ip, user.id);
   await prisma.user.update({ where: { id: user.id }, data: { failedPinAttempts: 0, pinLockedUntil: null } });
   await recordAttempt({ ipHash, kind: "CLOCK_PIN", success: true, userId: user.id });
@@ -291,42 +312,49 @@ export async function punchClock(input: {
     throw new ClockKioskError("Niste dodijeljeni ovoj lokaciji.");
   }
 
-  const open = await prisma.timeEntry.findFirst({
-    where: { companyId: input.companyId, userId: user.id, kind: "CLOCK", endedAt: null },
-  });
-  const kind = nextClockKind(Boolean(open));
   const now = new Date();
-  if (kind === "IN") {
-    const created = await prisma.timeEntry.create({
-      data: { companyId: input.companyId, locationId: input.locationId, userId: user.id, kind: "CLOCK", startedAt: now },
+  // Lock per person so two quick taps cannot both read "no open entry" and both clock in.
+  const kind = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
+    const open = await tx.timeEntry.findFirst({
+      where: { companyId: input.companyId, userId: user.id, kind: "CLOCK", endedAt: null },
     });
-    await writeClockEvent({
-      companyId: input.companyId,
-      locationId: input.locationId,
-      userId: user.id,
-      deviceId: input.deviceId,
-      kind: "IN",
-      occurredAt: now,
-      startedAt: now,
-      endedAt: null,
-      timeEntryId: created.id,
-      source: input.source,
-    });
-  } else if (open) {
-    await prisma.timeEntry.update({ where: { id: open.id }, data: { endedAt: now } });
-    await writeClockEvent({
-      companyId: input.companyId,
-      locationId: input.locationId,
-      userId: user.id,
-      deviceId: input.deviceId,
-      kind: "OUT",
-      occurredAt: now,
-      startedAt: open.startedAt,
-      endedAt: now,
-      timeEntryId: open.id,
-      source: input.source,
-    });
-  }
+    const next = nextClockKind(Boolean(open));
+    if (next === "IN") {
+      const created = await tx.timeEntry.create({
+        data: { companyId: input.companyId, locationId: input.locationId, userId: user.id, kind: "CLOCK", startedAt: now },
+      });
+      await writeClockEvent({
+        db: tx,
+        companyId: input.companyId,
+        locationId: input.locationId,
+        userId: user.id,
+        deviceId: input.deviceId,
+        kind: "IN",
+        occurredAt: now,
+        startedAt: now,
+        endedAt: null,
+        timeEntryId: created.id,
+        source: input.source,
+      });
+    } else if (open) {
+      await tx.timeEntry.update({ where: { id: open.id }, data: { endedAt: now } });
+      await writeClockEvent({
+        db: tx,
+        companyId: input.companyId,
+        locationId: input.locationId,
+        userId: user.id,
+        deviceId: input.deviceId,
+        kind: "OUT",
+        occurredAt: now,
+        startedAt: open.startedAt,
+        endedAt: now,
+        timeEntryId: open.id,
+        source: input.source,
+      });
+    }
+    return next;
+  });
   return { confirmation: clockConfirmation(kind, zagrebTime(now)), kind };
 }
 
@@ -441,7 +469,10 @@ export async function loadClockOverview(actor: CurrentUser, input: { date?: stri
   await requireClockOverview(actor);
   assertKey();
   const key = requireClockKey();
-  const day = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : zagrebDay(new Date());
+  const requested = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : zagrebDay(new Date());
+  const range = zagrebDayRange(requested);
+  if (!range) throw new ClockKioskError("Datum nije ispravan.");
+  const day = requested;
   const locationId = input.locationId?.trim() || null;
   const events = await prisma.clockEvent.findMany({
     where: {
@@ -461,7 +492,7 @@ export async function loadClockOverview(actor: CurrentUser, input: { date?: stri
   const shifts = await prisma.shift.findMany({
     where: {
       companyId: actor.companyId,
-      startsAt: { gte: new Date(`${day}T00:00:00.000Z`), lt: new Date(`${addIsoDays(day, 1)}T00:00:00.000Z`) },
+      startsAt: { gte: range.start, lt: range.end },
       ...(locationId ? { locationId } : {}),
     },
     select: { userId: true, startsAt: true, endsAt: true, kind: true },
@@ -491,7 +522,7 @@ export async function loadClockOverview(actor: CurrentUser, input: { date?: stri
   const entries = await prisma.timeEntry.findMany({
     where: {
       companyId: actor.companyId,
-      startedAt: { gte: new Date(`${day}T00:00:00.000Z`), lt: new Date(`${addIsoDays(day, 1)}T00:00:00.000Z`) },
+      startedAt: { gte: range.start, lt: range.end },
       ...(locationId ? { locationId } : {}),
     },
     include: { user: { select: { fullName: true } } },
@@ -532,9 +563,11 @@ export async function correctClockEvent(actor: CurrentUser, input: { eventId: st
   if (!event) throw new ClockKioskError("Zapis nije pronađen.");
   const key = requireClockKey();
   const payload = decryptClockPayload({ cipher: event.payloadCipher, iv: event.payloadIv, tag: event.payloadTag }, key);
-  const startedAt = new Date(input.startedAt);
-  const endedAt = input.endedAt ? new Date(input.endedAt) : null;
-  if (Number.isNaN(startedAt.getTime())) throw new ClockKioskError("Vrijeme nije ispravno.");
+  const startedAt = parseZagrebInput(input.startedAt);
+  const endedAt = input.endedAt ? parseZagrebInput(input.endedAt) : null;
+  if (!startedAt) throw new ClockKioskError("Vrijeme nije ispravno.");
+  if (input.endedAt && !endedAt) throw new ClockKioskError("Vrijeme odjave nije ispravno.");
+  if (endedAt && endedAt.getTime() <= startedAt.getTime()) throw new ClockKioskError("Odjava mora biti nakon prijave.");
   if (event.timeEntryId) {
     await prisma.timeEntry.update({
       where: { id: event.timeEntryId },
@@ -570,13 +603,17 @@ export async function buildClockMonthPdf(actor: CurrentUser, userId: string, yea
     select: { fullName: true },
   });
   if (!user) throw new ClockKioskError("Zaposlenik nije pronađen.");
-  const from = `${year}-${String(month).padStart(2, "0")}-01`;
-  const nextMonth = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const from = zagrebLocalToDate(`${year}-${String(month).padStart(2, "0")}-01`, "00:00");
+  const nextMonth = zagrebLocalToDate(
+    month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`,
+    "00:00",
+  );
+  if (!from || !nextMonth) throw new ClockKioskError("Mjesec nije ispravan.");
   const entries = await prisma.timeEntry.findMany({
     where: {
       companyId: actor.companyId,
       userId,
-      startedAt: { gte: new Date(`${from}T00:00:00.000Z`), lt: new Date(`${nextMonth}T00:00:00.000Z`) },
+      startedAt: { gte: from, lt: nextMonth },
     },
     orderBy: { startedAt: "asc" },
   });
