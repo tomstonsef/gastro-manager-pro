@@ -85,7 +85,19 @@ export function ClockAdminBoard({ setup, overview, actorRole }: { setup: Setup; 
           <button className="primary" type="submit" disabled={busy}>Dodijeli</button>
         </form>
       ) : null}
-      {setup.grants.length > 0 ? <p className="lead">Pregled imaju: {setup.grants.map((row) => row.fullName).join(", ")}</p> : null}
+      {setup.grants.length > 0 ? (
+        <div className="stack">
+          <p className="lead">Pregled prijava imaju:</p>
+          {setup.grants.map((row) => (
+            <article className="panel" key={row.userId}>
+              <strong>{row.fullName}</strong>
+              {actorRole === "OWNER" ? (
+                <button className="text-button" type="button" onClick={() => post("/api/clock/grant", { action: "revoke", userId: row.userId })}>Ukloni pristup</button>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      ) : null}
 
       {overview ? (
         <>

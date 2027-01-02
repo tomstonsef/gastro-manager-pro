@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { pinAfterKey } from "@/lib/clock-kiosk-rules";
 
 export function KioskBoard({ locationName }: { locationName: string }) {
   const [svg, setSvg] = useState("");
@@ -8,19 +9,34 @@ export function KioskBoard({ locationName }: { locationName: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [qrError, setQrError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     async function refresh() {
-      const response = await fetch("/api/kiosk/qr", { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!cancelled && response.ok) setSvg(data.svg || "");
+      try {
+        const response = await fetch("/api/kiosk/qr", { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!response.ok) {
+          // Revoked or not activated: stop polling and say so instead of showing a stale code.
+          setSvg("");
+          setQrError(data.error || "QR kod nije dostupan. Obavijestite voditelja.");
+          if (timer) clearInterval(timer);
+          return;
+        }
+        setQrError("");
+        setSvg(data.svg || "");
+      } catch {
+        if (!cancelled) setQrError("Nema veze s poslužiteljem. Pokušavamo ponovno.");
+      }
     }
     void refresh();
-    const timer = setInterval(() => void refresh(), 5000);
+    timer = setInterval(() => void refresh(), 5000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
   }, []);
 
@@ -45,15 +61,11 @@ export function KioskBoard({ locationName }: { locationName: string }) {
 
   function press(digit: string) {
     if (busy) return;
-    if (digit === "C") {
-      setPin("");
-      return;
-    }
     if (digit === "OK") {
       if (pin.length >= 4) void submit(pin);
       return;
     }
-    setPin((current) => (current.length >= 6 ? current : current + digit));
+    setPin((current) => pinAfterKey(current, digit));
   }
 
   return (
@@ -61,11 +73,11 @@ export function KioskBoard({ locationName }: { locationName: string }) {
       <p className="eyebrow">ZAP · {locationName}</p>
       <h1>Prijava i odjava</h1>
       <p>Skenirajte QR kod mobitelom ili upišite svoj PIN. Kod se mijenja svakih 30 sekundi.</p>
-      <div className="kiosk-qr" dangerouslySetInnerHTML={{ __html: svg }} />
+      {qrError ? <p className="form-error">{qrError}</p> : <div className="kiosk-qr" dangerouslySetInnerHTML={{ __html: svg }} />}
       <div className="kiosk-pin">{pin.replace(/./g, "•") || "PIN"}</div>
       <div className="kiosk-pad">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"].map((key) => (
-          <button key={key} type="button" onClick={() => press(key)} disabled={busy}>{key}</button>
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((key) => (
+          <button key={key} type="button" aria-label={key === "⌫" ? "Obriši znamenku" : key} onClick={() => press(key)} disabled={busy}>{key}</button>
         ))}
       </div>
       {message ? <p className="form-ok">{message}</p> : null}
