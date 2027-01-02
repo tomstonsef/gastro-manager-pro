@@ -10,11 +10,13 @@ import { WoltFinanceError } from "@/lib/wolt-finance";
 import { FoodCostError } from "@/lib/food-cost";
 import { Phase2Error } from "@/lib/phase2";
 import { Phase3Error } from "@/lib/phase3";
+import { ClockKioskError } from "@/lib/clock-kiosk";
+import { ClockCryptoError } from "@/lib/clock-crypto";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function moduleFailure(scope: string, error: unknown) {
-  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError || error instanceof SupplierSpendingError || error instanceof WoltFinanceError || error instanceof WeeklyResultError || error instanceof FoodCostError || error instanceof Phase2Error || error instanceof Phase3Error) {
+  if (error instanceof HaccpError || error instanceof ComplianceError || error instanceof LeaveError || error instanceof AccountingError || error instanceof SupplierSpendingError || error instanceof WoltFinanceError || error instanceof WeeklyResultError || error instanceof FoodCostError || error instanceof Phase2Error || error instanceof Phase3Error || error instanceof ClockKioskError || error instanceof ClockCryptoError) {
     const status = /nije pronađen|nije pronađena/.test(error.message)
       ? 404
       : /ovlast|opsegu|Povijesne/.test(error.message)

@@ -16,7 +16,7 @@ export function AppShell({
   children,
 }: {
   user: CurrentUser;
-  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices" | "forecast" | "roster" | "orders" | "waste" | "woltprofit" | "menu" | "allergens" | "eracun";
+  active: "home" | "employees" | "locations" | "company" | "schedule" | "hours" | "leave" | "accounting" | "tasks" | "documents" | "notices" | "inventory" | "primke" | "slinavci" | "spending" | "finance" | "weekly" | "wolt" | "haccp" | "compliance" | "recipes" | "sales" | "foodcost" | "prices" | "forecast" | "roster" | "orders" | "waste" | "woltprofit" | "menu" | "allergens" | "eracun" | "clock";
   crumb: string;
   children: ReactNode;
 }) {
@@ -56,7 +56,7 @@ export function AppShell({
         <Link className={active === "hours" ? "nav-item active" : "nav-item"} href="/hours">
           <ClipboardList size={18} /> Radni sati
         </Link>
-        <Link className="nav-item" href="/clock">
+        <Link className={active === "clock" ? "nav-item active" : "nav-item"} href="/clock">
           <ClipboardCheck size={18} /> Prijava smjene
         </Link>
         <Link className={active === "leave" ? "nav-item active" : "nav-item"} href="/leave" aria-current={active === "leave" ? "page" : undefined}>

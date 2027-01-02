@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ClockForm, ManualTimeForm } from "@/app/hours/HoursForms";
+import { ManualTimeForm } from "@/app/hours/HoursForms";
 import { HoursBoard } from "@/app/hours/HoursBoard";
 import { AppShell } from "@/components/AppShell";
 import { StatusCard } from "@/components/StatusCard";
@@ -59,8 +59,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
             : "Vidite samo vlastite sate, bilješke i oznake dopusta ili bolovanja."}{" "}
           <Link href={`/api/hours/export?from=${range.from}&to=${range.to}`}>Izvoz CSV</Link>
         </p>
-        {clock ? <p className="form-ok">Dolazak je otvoren od {zagrebTime(clock.startedAt)} ({clock.location.name}).</p> : null}
-        <ClockForm locations={locations} open={Boolean(clock)} />
+        {clock ? <p className="form-ok">Dolazak je otvoren od {zagrebTime(clock.startedAt)} ({clock.location.name}). Prijava i odjava rade se na kiosk tabletu.</p> : <p className="lead">Prijava i odjava rade se na kiosk tabletu ili skeniranjem QR koda.</p>}
         {manager ? <ManualTimeForm locations={locations} people={people} /> : null}
         <div className="hours-toolbar">
           <div className="view-toggle" role="group" aria-label="Vrsta prikaza">
